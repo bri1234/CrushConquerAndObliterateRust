@@ -1,15 +1,22 @@
 //! Construction plans shared by the cursor preview and the authoritative tick.
-use super::{World, formation::distances, navigation::Fog, skirmish::Skirmish};
+use super::{
+    World,
+    domain::{BuildingKind, ProductionKind},
+    formation::distances,
+    navigation::Fog,
+    skirmish::Skirmish,
+};
 use crate::{Product, SIDE, Tile, map::AREA};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::VecDeque;
 
 /// A paid site replaces a default pad after completion. The service lane runs
 /// from the converter dock to the well and stays clear of mobile units.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Site {
-    pub product: Product,
+    #[serde(rename = "product")]
+    pub kind: BuildingKind,
     pub at: Tile,
     pub lane: Vec<Tile>,
 }
@@ -44,7 +51,7 @@ impl Skirmish {
     /// Actual footprint for a queued or finished structure, or its default pad.
     pub fn foundation(&self, p: u8, item: Product) -> Option<(Tile, u8)> {
         let side = self.sides.get(p as usize)?;
-        if let Some(site) = side.sites.iter().find(|s| s.product == item) {
+        if let Some(site) = side.building(item).map(|b| b.site()) {
             return Some((site.at, side.faction.product(item).size));
         }
         self.layout.foundation(p, side.faction, item)
@@ -66,7 +73,7 @@ impl Skirmish {
                 if except == Some((p, item)) {
                     continue;
                 }
-                let replaced = side.built(item) && side.sites.iter().any(|s| s.product == item);
+                let replaced = side.built(item) && side.building(item).is_some_and(|b| b.custom);
                 if !replaced {
                     let (at, size) = self.layout.foundation(p, side.faction, item).unwrap();
                     cells.extend(square(at, size));
@@ -75,8 +82,8 @@ impl Skirmish {
                     }
                 }
             }
-            for site in &side.sites {
-                cells.extend(square(site.at, side.faction.product(site.product).size));
+            for site in side.custom_sites() {
+                cells.extend(square(site.at, side.faction.product(site.kind.into()).size));
                 cells.extend_from_slice(&site.lane);
             }
         }
@@ -85,7 +92,7 @@ impl Skirmish {
 
     /// Exclusions for movement and production on the current battlefield.
     pub fn reserved(&self) -> Vec<Tile> {
-        if self.sides.iter().all(|s| s.sites.is_empty()) {
+        if self.sides.iter().all(|s| s.custom_sites().next().is_none()) {
             self.layout
                 .reserved(self.sides.each_ref().map(|s| s.faction))
         } else {
@@ -129,8 +136,11 @@ impl World {
     pub fn plan_site(&self, p: u8, item: Product, at: Tile) -> Result<Site, &'static str> {
         let battle = self.skirmish().ok_or("No match")?;
         let side = battle.sides.get(p as usize).ok_or("Unknown seat")?;
+        let ProductionKind::Structure(kind) = item.kind() else {
+            return Err("Invalid footprint");
+        };
         let size = side.faction.product(item).size;
-        if size == 0 || at.0 > SIDE - size || at.1 > SIDE - size {
+        if at.0 > SIDE - size || at.1 > SIDE - size {
             return Err("Invalid footprint");
         }
         if let Some(reason) = side.blocked(item) {
@@ -178,10 +188,6 @@ impl World {
                 return Err("Factory needs an exit");
             }
         }
-        Ok(Site {
-            product: item,
-            at,
-            lane,
-        })
+        Ok(Site { kind, at, lane })
     }
 }

@@ -20,7 +20,7 @@ fn illegal_sites_and_cancelled_orders_do_not_change_economy() {
         r.issue(0, a);
         assert!(matches!(&r.step().unwrap()[..], [Event::Rejected { .. }]));
     }
-    assert_eq!(r.world().skirmish().unwrap().sides[0].credits, 240);
+    assert_eq!(r.world().skirmish().unwrap().sides[0].credits(), 240);
     let at = Tile(3, 6);
     let before = r.world().skirmish().unwrap().reserved();
     r.issue(0, Place(Converter, at));
@@ -30,7 +30,7 @@ fn illegal_sites_and_cancelled_orders_do_not_change_economy() {
     r.step().unwrap();
     let b = r.world().skirmish().unwrap();
     assert_eq!(b.reserved(), before);
-    assert_eq!(b.sides[0].credits, 240);
+    assert_eq!(b.sides[0].credits(), 240);
     assert!(r.world().can_place(at, 2));
 }
 
@@ -68,7 +68,13 @@ fn both_seats_relocate_supply_and_train_from_the_new_factory() {
         for p in 0..=1 {
             let s = &b.sides[p as usize];
             assert_eq!(b.foundation(p, Factory).unwrap().0, factories[p as usize]);
-            assert!(s.sites[0].lane.contains(&b.tanker(p).unwrap()));
+            assert!(
+                s.building(Converter)
+                    .unwrap()
+                    .site()
+                    .lane
+                    .contains(&b.tanker(p).unwrap())
+            );
             assert_eq!(s.stock + s.cargo + s.delivered, 2400);
         }
         for e in events {
@@ -103,7 +109,7 @@ fn compact_pump_and_edge_factory_have_bounded_footprints() {
         r.step().unwrap();
     }
     let b = r.world().skirmish().unwrap();
-    assert!(b.sides[0].factory);
+    assert!(b.sides[0].built(cco_core::Product::Factory));
     assert!(b.exits(0).iter().all(|t| t.0 < 24 && t.1 < 24));
     r.issue(0, Place(Converter, Tile(3, 7)));
     for _ in 0..12 {
@@ -111,5 +117,5 @@ fn compact_pump_and_edge_factory_have_bounded_footprints() {
     }
     let b = r.world().skirmish().unwrap();
     assert_eq!(b.foundation(0, Converter), Some((Tile(3, 7), 1)));
-    assert!(b.sides[0].converter);
+    assert!(b.sides[0].built(cco_core::Product::Converter));
 }

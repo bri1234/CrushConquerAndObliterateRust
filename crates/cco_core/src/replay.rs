@@ -187,7 +187,7 @@ impl Replay {
 
     /// Bind a fresh scenario to its blue and red factions before any orders.
     pub fn with_factions(mut self, pair: [Faction; 2]) -> Result<Self, Error> {
-        if self.world.tick != 0
+        if self.world.tick() != 0
             || !self.input.commands.is_empty()
             || self.world.skirmish().is_none()
         {
@@ -231,11 +231,11 @@ impl Replay {
 
     /// Save only completed ticks so playback ends at the recorded boundary.
     pub fn completed_recording(&self) -> Option<Vec<u8>> {
-        if self.world.tick == 0 {
+        if self.world.tick() == 0 {
             return None;
         }
         let mut input = self.input.clone();
-        input.ticks = self.world.tick;
+        input.ticks = self.world.tick();
         input.commands.retain(|c| c.tick < input.ticks);
         Some(serde_json::to_vec(&input).expect("recording is JSON representable"))
     }
@@ -294,10 +294,10 @@ impl Replay {
         let start = self
             .input
             .commands
-            .partition_point(|c| (c.tick, c.player) <= (self.world.tick, player));
+            .partition_point(|c| (c.tick, c.player) <= (self.world.tick(), player));
         for (index, order) in (start..).zip(orders) {
             let sequence = match index.checked_sub(1).map(|i| &self.input.commands[i]) {
-                Some(c) if c.tick == self.world.tick && c.player == player => {
+                Some(c) if c.tick == self.world.tick() && c.player == player => {
                     let Some(next) = c.sequence.checked_add(1) else {
                         break;
                     };
@@ -308,7 +308,7 @@ impl Replay {
             self.input.commands.insert(
                 index,
                 Command {
-                    tick: self.world.tick,
+                    tick: self.world.tick(),
                     player,
                     sequence,
                     order,
@@ -324,7 +324,7 @@ impl Replay {
 
     /// True once all scheduled ticks have completed.
     pub fn finished(&self) -> bool {
-        self.world.tick == self.input.ticks
+        self.world.tick() == self.input.ticks
             || self.world.skirmish().is_some_and(|s| s.result.is_some())
     }
 
@@ -335,7 +335,7 @@ impl Replay {
 
     /// Execute exactly one tick, including empty batches. None means end of input.
     pub fn step(&mut self) -> Option<Vec<Event>> {
-        let tick = self.world.tick;
+        let tick = self.world.tick();
         if self.finished() {
             return None;
         }
@@ -376,30 +376,45 @@ impl Replay {
 
     /// Replace the current state only after all checkpoint checks succeed.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        let saved: Checkpoint<World> = serde_json::from_slice(bytes)?;
+        let saved: Checkpoint<serde_json::Value> = serde_json::from_slice(bytes)?;
         if saved.ruleset != self.input.ruleset
             || saved.version != self.snapshot_version()
             || saved.input != digest(&self.input)
-            || saved.checksum != digest(&(saved.version, saved.input, &saved.world))
-            || saved.world.seed != self.input.seed
-            || saved.world.scenario != self.input.scenario
-            || saved.world.tick > self.input.ticks
         {
             return Err(Error::Checkpoint);
         }
-        if self.world.skirmish().is_some() {
-            // Validate every derived field by replaying the bounded match prefix.
+        let world: World = if self.world.skirmish().is_some() {
+            // Rebuild typed roles and sites from the bounded replay. Never install
+            // separately decoded flags, role lists or other untrusted derived state.
+            let tick = saved
+                .world
+                .get("tick")
+                .and_then(|v| v.as_u64())
+                .filter(|&t| t <= u64::from(self.input.ticks))
+                .ok_or(Error::Checkpoint)?;
             let mut reference = Self::parse(&self.recording())?;
-            while reference.world.tick < saved.world.tick {
+            while u64::from(reference.world.tick()) < tick {
                 reference.step().ok_or(Error::Checkpoint)?;
             }
-            if digest(&reference.world) != digest(&saved.world) {
+            if serde_json::to_value(&reference.world)? != saved.world {
                 return Err(Error::Checkpoint);
             }
-        } else if !saved.world.valid(&self.world) {
+            reference.world
+        } else {
+            let decoded: World = serde_json::from_value(saved.world)?;
+            if !decoded.valid(&self.world) {
+                return Err(Error::Checkpoint);
+            }
+            decoded
+        };
+        if saved.checksum != digest(&(saved.version, saved.input, &world))
+            || world.seed != self.input.seed
+            || world.scenario != self.input.scenario
+            || world.tick() > self.input.ticks
+        {
             return Err(Error::Checkpoint);
         }
-        self.world = saved.world;
+        self.world = world;
         Ok(())
     }
 }

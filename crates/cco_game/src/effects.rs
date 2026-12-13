@@ -112,7 +112,7 @@ pub fn show(
                 / f32::from(
                     b.sides[u.owner as usize]
                         .faction
-                        .product(b.unit_product(u.id))
+                        .product(u.kind.into())
                         .health,
                 );
             if ratio < 1. {

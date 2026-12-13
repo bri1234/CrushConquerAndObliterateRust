@@ -77,7 +77,7 @@ pub fn matchup(
         skill,
         outcome: battle.result.ok_or("no outcome")?,
         ticks: game.world().tick(),
-        credits: battle.sides.each_ref().map(|s| s.credits),
+        credits: battle.sides.each_ref().map(|s| s.credits()),
         delivered: battle.sides.each_ref().map(|s| s.delivered),
         hq: battle.sides.each_ref().map(|s| s.hq),
         hash: format!("{:016x}", game.state_hash()),

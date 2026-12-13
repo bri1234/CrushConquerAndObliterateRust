@@ -140,7 +140,7 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
                         "player={p} faction={:?} hq={} credits={} delivered={} queue={:?} contacts={:?}",
                         s.faction,
                         s.hq,
-                        s.credits,
+                        s.credits(),
                         s.delivered,
                         s.queue,
                         r.world().contacts(p as u8).collect::<Vec<_>>()

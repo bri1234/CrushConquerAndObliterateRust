@@ -253,7 +253,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             Item::label(
                 format!(
                     "Build {first}, then {second}.\nYou start with {} credits and one {}.",
-                    us.credits,
+                    us.credits(),
                     us.faction.product(Product::Scout).name
                 ),
                 14.,
@@ -326,7 +326,12 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 Item::label(
                     format!(
                         "HQ integrity   {:>4}     {:>4}\nCredits        {:>4}     {:>4}\nOil delivered  {:>4}     {:>4}",
-                        blue.hq, red.hq, blue.credits, red.credits, blue.delivered, red.delivered
+                        blue.hq,
+                        red.hq,
+                        blue.credits(),
+                        red.credits(),
+                        blue.delivered,
+                        red.delivered
                     ),
                     15.,
                     80.,
@@ -359,7 +364,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                     30.,
                     cyan,
                 ),
-                Item::label(format!("{} credits", us.credits), 23., 38., gold),
+                Item::label(format!("{} credits", us.credits()), 23., 38., gold),
                 Item::label(
                     format!("Oil +{}    Cargo {}", us.delivered, us.cargo),
                     13.,
@@ -446,7 +451,8 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 match controls.selected.as_slice() {
                     [id] => format!(
                         "{}  {} HP",
-                        us.faction.product(b.unit_product(*id)).name,
+                        w.unit_kind(*id)
+                            .map_or("Removed", |kind| us.faction.product(kind.into()).name),
                         hp
                     ),
                     ids => format!("{} units  [F] {:?}", ids.len(), controls.formation),

@@ -360,9 +360,14 @@ fn remote_sites_and_tanker_positions_match() {
             p.advance();
         }
     }
-    let b = p.blue.world().skirmish().unwrap();
-    assert_eq!(b.unit_product(3), Product::SysTech);
-    assert_eq!(b.unit_product(4), Product::Reaper);
+    assert_eq!(
+        p.blue.world().unit_kind(3),
+        Some(cco_core::UnitKind::SysTech)
+    );
+    assert_eq!(
+        p.blue.world().unit_kind(4),
+        Some(cco_core::UnitKind::Reaper)
+    );
     assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
 }

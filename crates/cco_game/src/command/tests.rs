@@ -89,8 +89,8 @@ fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
     for app in [a, b] {
         let game = app.world().resource::<Match>();
         let [blue, red] = &game.replay.world().skirmish().unwrap().sides;
-        assert_eq!(blue.credits, 240);
-        assert_eq!(red.credits, 240 - Product::Converter.cost());
+        assert_eq!(blue.credits(), 240);
+        assert_eq!(red.credits(), 240 - Product::Converter.cost());
     }
 }
 
@@ -135,7 +135,8 @@ fn faction_shortcuts_change_the_opening_and_survive_recording() {
         battle
             .sides
             .iter()
-            .all(|side| side.converter && side.factory)
+            .all(|side| side.built(cco_core::Product::Converter)
+                && side.built(cco_core::Product::Factory))
     );
     assert_eq!(battle.sides[0].delivered, 64);
     let mut replay = Replay::parse(&game.replay.completed_recording().unwrap()).unwrap();
@@ -170,7 +171,7 @@ fn random_setup_keeps_the_preview_and_can_return_to_the_script() {
     assert_eq!(game.replay.world().map(), Some(&map));
     let red = &game.replay.world().skirmish().unwrap().sides[1];
     assert_eq!(red.faction, Faction::Survivors);
-    assert!(red.factory && red.delivered > 0);
+    assert!(red.built(cco_core::Product::Factory) && red.delivered > 0);
 }
 
 #[test]
@@ -192,7 +193,7 @@ fn manual_shortcuts_wait_for_a_confirmed_position() {
             .skirmish()
             .unwrap()
             .sides[0]
-            .credits,
+            .credits(),
         240
     );
     press(&mut app, KeyCode::KeyP);
@@ -252,7 +253,7 @@ fn menu_to_victory_and_new_match() {
     assert_eq!(live.opponent.strategy, Some(cco_ai::Bot::Neon));
     let red = &live.replay.world().skirmish().unwrap().sides[1];
     assert_eq!(red.skill, Some(cco_core::Difficulty::High));
-    assert!(red.factory);
+    assert!(red.built(cco_core::Product::Factory));
     let mut recorded = Replay::parse(&live.replay.completed_recording().unwrap()).unwrap();
     while recorded.step().is_some() {}
     assert_eq!(live.replay.state_hash(), recorded.state_hash());
@@ -283,7 +284,7 @@ fn advanced_shortcuts_open_a_site_preview_even_in_auto_mode() {
     );
     let game = app.world().resource::<Match>();
     assert_eq!(
-        game.replay.world().skirmish().unwrap().sides[0].credits,
+        game.replay.world().skirmish().unwrap().sides[0].credits(),
         160
     );
 }

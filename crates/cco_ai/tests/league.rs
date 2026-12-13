@@ -78,14 +78,14 @@ fn difficulty_changes_time_and_cost_and_refunds_exactly() {
         r.step().unwrap();
         let s = &r.world().skirmish().unwrap().sides[1];
         let (_, cost, time) = level.settings();
-        assert_eq!(s.credits, 240 - (80 * cost).div_ceil(100));
+        assert_eq!(s.credits(), 240 - (80 * cost).div_ceil(100));
         assert_eq!(
             s.queue.front().unwrap().remaining + 1,
             (15 * time).div_ceil(100)
         );
         r.issue(1, Action::Cancel);
         r.step().unwrap();
-        assert_eq!(r.world().skirmish().unwrap().sides[1].credits, 240);
+        assert_eq!(r.world().skirmish().unwrap().sides[1].credits(), 240);
     }
 }
 

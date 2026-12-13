@@ -33,20 +33,20 @@ fn relay_requires_works_credits_one_shipment_and_refunds_exactly() {
     );
     game.issue(0, Cancel);
     game.step().unwrap();
-    assert_eq!(game.world().skirmish().unwrap().sides[0].credits, 220);
+    assert_eq!(game.world().skirmish().unwrap().sides[0].credits(), 220);
     game.issue(0, Purchase(Factory));
     for _ in 0..18 {
         game.step().unwrap();
     }
     let side = &game.world().skirmish().unwrap().sides[0];
-    assert!(side.factory && side.blocked(Scout).is_none());
+    assert!(side.built(cco_core::Product::Factory) && side.blocked(Scout).is_none());
     assert!(side.blocked(Striker).is_some());
     game.issue(0, Purchase(Converter));
     for _ in 0..12 {
         game.step().unwrap();
     }
     let side = &game.world().skirmish().unwrap().sides[0];
-    assert!(side.converter && side.blocked(Striker).is_none());
+    assert!(side.built(cco_core::Product::Converter) && side.blocked(Striker).is_none());
     game.issue(0, Purchase(Striker));
     for _ in 0..20 {
         game.step().unwrap();
@@ -54,7 +54,7 @@ fn relay_requires_works_credits_one_shipment_and_refunds_exactly() {
     assert_eq!(game.world().health(3), Some(22));
     let side = &game.world().skirmish().unwrap().sides[0];
     assert_eq!(
-        (side.stock, side.delivered, side.cargo, side.credits),
+        (side.stock, side.delivered, side.cargo, side.credits()),
         (2368, 32, 0, 53)
     );
 }
@@ -104,7 +104,7 @@ fn relay_recycles_each_lost_robot_once_with_completed_works() {
     assert_eq!(game.world().health(1), None);
     assert_eq!(game.world().health(2), None);
     for side in &game.world().skirmish().unwrap().sides {
-        assert_eq!(side.credits, 145);
+        assert_eq!(side.credits(), 145);
         assert_eq!(side.delivered, 0);
     }
 }
@@ -163,5 +163,5 @@ fn placeholder_seats_are_distinct_even_with_identical_gameplay() {
     assert_eq!(game.state_hash(), replay.state_hash());
     let sides = &replay.world().skirmish().unwrap().sides;
     assert_eq!(sides.each_ref().map(|side| side.faction), pair);
-    assert_eq!(sides.each_ref().map(|side| side.credits), [160; 2]);
+    assert_eq!(sides.each_ref().map(|side| side.credits()), [160; 2]);
 }

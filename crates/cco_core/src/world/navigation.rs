@@ -1,5 +1,5 @@
 //! Uniform-cost grid traversal and player-specific perception.
-use super::{Unit, World};
+use super::{Health, PlayerId, Unit, UnitId, UnitKind, World};
 use crate::{Map, SIDE, Tile, map::AREA};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -15,6 +15,7 @@ pub enum Fog {
 /// A currently observable unit for the renderer and minimap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Contact {
+    pub kind: UnitKind,
     pub id: u32,
     pub owner: u8,
     pub at: Tile,
@@ -134,12 +135,13 @@ impl World {
             .iter()
             .enumerate()
             .map(|(i, s)| Unit {
-                id: i as u32 + 1,
-                owner: s.owner,
+                id: UnitId(i as u32 + 1),
+                owner: PlayerId::try_from(s.owner).expect("validated map owner"),
+                kind: UnitKind::Scout,
                 position: s.at.into(),
                 goal: None,
                 retries: None,
-                health: 10,
+                health: Health(10),
             })
             .collect();
         let mut field = Field {
@@ -167,7 +169,7 @@ impl World {
             if u.owner != s.owner
                 || u.id != s.id
                 || u.retries.is_some_and(|n| n > 12 || u.goal.is_none())
-                || u.health != 10
+                || u.health != Health(10)
                 || !field.map.passable(at)
                 || u.position != at.into()
                 || u.goal.is_some_and(|g| g.0 >= SIDE || g.1 >= SIDE)
@@ -205,8 +207,9 @@ impl World {
         self.units.iter().filter_map(move |u| {
             let at = u.position.tile();
             (self.fog(player, at) == Fog::Visible).then_some(Contact {
-                id: u.id,
-                owner: u.owner,
+                id: u.id.0,
+                owner: u.owner.into(),
+                kind: u.kind,
                 at,
             })
         })

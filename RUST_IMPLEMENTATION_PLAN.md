@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M10 through M12 are implemented. See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M13 is implemented. M14 and M15 cover module boundaries and measured performance. See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -297,6 +297,38 @@ playback and appear in a standalone build.
 wind turbine, maintenance depot, Reaper and SysTech. The package check
 captures [all four roles](docs/roster.png) and compares the terminal hash.
 The new balance values are provisional. Bots still train the basic units.
+
+### M13 — Type the simulation model
+
+- Keep identity, ownership, health, time and spendable credits distinct.
+- Store the mobile role on each unit. Track every paid building through one
+  lifecycle, with one job timer and one site per building.
+- Isolate historical serialization from gameplay. Keep existing input,
+  checksum and checkpoint formats stable.
+
+**Verification** — [Simulation model](docs/simulation.md#typed-runtime-model).
+Both site modes and the M12 checkpoint are covered by regression tests.
+
+### M14 — Separate responsibilities and improve error handling
+
+- Separate production, logistics, combat, repairs and victory checks while
+  preserving the simulation order. Separate UI composition from input,
+  model rendering from startup, and protocol definitions from sessions.
+- Make unavailable models explicit and keep game shortcuts independent of
+  pointer hit testing.
+
+**Exit criteria** — Exercise the unavailable roster and formation shortcut,
+verify unchanged traces and pass workspace tests.
+
+### M15 — Measure and improve scaling
+
+- Benchmark deterministic navigation at 100, 500 and 1,000 total actors.
+  Document the supported population of a single map.
+- Profile representative operations and reduce repeated work and allocations.
+- Keep repeatable tests for behavioral equivalence and document measurement limits.
+
+**Exit criteria** — Record comparable release measurements, run the workspace
+checks and verify the portable game, network and historical recordings.
 
 ## Engineering and documentation standards
 

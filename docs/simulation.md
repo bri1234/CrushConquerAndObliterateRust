@@ -83,3 +83,28 @@ all 15 reference hashes and all 20 checkpoint boundaries. On Windows,
 `./scripts/check-replays.ps1` compares debug and release processes, resumes
 debug saves in release and checks the dependency tree for Bevy and wgpu.
 The headless CI job runs separately from graphics builds.
+
+## Typed runtime model
+
+M13 stores each mobile role directly on its unit. Stable, monotonically
+increasing unit IDs allow binary search after deaths. Contacts carry the
+visible role. Missing IDs return `None`. Internally the core distinguishes
+unit IDs, player seats, hit points, tick boundaries and spendable credits.
+Existing input, observation and event APIs keep numeric values where needed.
+
+Each side owns its structures. The current rules allow one of each kind per
+side, so the pair of seat and kind uniquely identifies a building. Both an
+automatic pad and an explicitly chosen site go from absent to under
+construction to operational. Cancellation removes a pending structure.
+Only the prepaid job stores the remaining work.
+
+The compatibility module projects this state into the original JSON field
+order. It derives legacy role lists, flags and explicit sites when computing
+hashes and saving. Match restore rebuilds the state from the bounded replay
+prefix, compares the full projection and validates the checksum before
+replacing the running world. Use `Replay::restore` for saves. The M12
+Series 9 checkpoint at tick 160 is a byte-for-byte regression case.
+
+The local M13 comparison used commit `426a815` as a reference. All twelve
+recordings produced identical tick traces and checkpoint bytes. Every
+reference checkpoint resumed to the original final state.

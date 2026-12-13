@@ -23,29 +23,29 @@ fn prerequisites_refund_and_finite_deliveries() {
             .count(),
         3
     );
-    assert_eq!(game.world().skirmish().unwrap().sides[0].credits, 160);
+    assert_eq!(game.world().skirmish().unwrap().sides[0].credits(), 160);
     game.command(Cancel);
     game.step().unwrap();
-    assert_eq!(game.world().skirmish().unwrap().sides[0].credits, 240);
+    assert_eq!(game.world().skirmish().unwrap().sides[0].credits(), 240);
     game.command(Purchase(Converter));
     for _ in 0..15 {
         game.step().unwrap();
     }
     let side = &game.world().skirmish().unwrap().sides[0];
-    assert!(side.converter);
+    assert!(side.built(cco_core::Product::Converter));
     assert_eq!(game.world().skirmish().unwrap().tanker(0), Some(Tile(4, 8)));
     for _ in 0..12 {
         game.step().unwrap();
     }
     let side = &game.world().skirmish().unwrap().sides[0];
     assert_eq!(game.world().skirmish().unwrap().tanker(0), Some(Tile(2, 8)));
-    assert_eq!((side.stock, side.cargo, side.credits), (2360, 40, 160));
+    assert_eq!((side.stock, side.cargo, side.credits()), (2360, 40, 160));
     for _ in 0..8 {
         game.step().unwrap();
     }
     let side = &game.world().skirmish().unwrap().sides[0];
     assert_eq!(
-        (side.stock, side.cargo, side.delivered, side.credits),
+        (side.stock, side.cargo, side.delivered, side.credits()),
         (2360, 0, 40, 200)
     );
     assert!(!game.world().can_place(Tile(2, 8), 1));
@@ -70,11 +70,11 @@ fn fifo_cancels_tail_and_deploys_first_order() {
     assert!(events.contains(&Event::Cancelled(0, Scout)));
     assert!(events.iter().any(|e| matches!(e, Event::Rejected { .. })));
     let side = &game.world().skirmish().unwrap().sides[0];
-    assert_eq!((side.queue.len(), side.credits), (1, 40));
+    assert_eq!((side.queue.len(), side.credits()), (1, 40));
     for _ in 0..14 {
         game.step().unwrap();
     }
-    assert!(game.world().skirmish().unwrap().striker(3));
+    assert!(game.world().unit_kind(3) == Some(cco_core::UnitKind::Striker));
     assert_eq!(game.world().health(3), Some(24));
 }
 
@@ -97,7 +97,7 @@ fn victory_restores_and_replays_with_exact_totals() {
         battle
             .sides
             .each_ref()
-            .map(|s| (s.credits, s.delivered, s.hq)),
+            .map(|s| (s.credits(), s.delivered, s.hq)),
         [(60, 360, 35), (40, 280, 0)]
     );
     let mut playback = Replay::parse(&game.completed_recording().unwrap()).unwrap();

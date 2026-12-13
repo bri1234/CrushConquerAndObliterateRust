@@ -1,9 +1,12 @@
 //! Authoritative state and deterministic transitions for the baseline scenarios.
+mod compatibility;
+pub(crate) mod domain;
 pub(crate) mod formation;
 pub(crate) mod navigation;
 pub(crate) mod placement;
 pub(crate) mod skirmish;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
+use domain::{Health, PlayerId, Tick, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 use skirmish::{Outcome, Product, Skirmish};
 
@@ -11,14 +14,16 @@ use skirmish::{Outcome, Product, Skirmish};
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Unit {
-    id: u32,
-    owner: u8,
+    id: UnitId,
+    owner: PlayerId,
+    #[serde(skip)]
+    kind: UnitKind,
     position: Position,
     goal: Option<Tile>,
     /// Remaining blocked steps for a formation order. Legacy moves stop immediately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retries: Option<u8>,
-    health: u8,
+    health: Health,
 }
 
 /// Outcomes from the last transition. Events are external to authoritative state.
@@ -47,12 +52,12 @@ pub enum Event {
 }
 
 /// State at a tick boundary. Collections retain creation order.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct World {
     pub(super) seed: u64,
     pub(super) scenario: Scenario,
-    pub(super) tick: u32,
+    tick: Tick,
     units: Vec<Unit>,
     buildings: Vec<Tile>,
     credits: u16,
@@ -61,7 +66,8 @@ pub struct World {
     delivered: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     field: Option<navigation::Field>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    // Only non-battle checkpoints deserialize directly. Battles rebuild from replay.
+    #[serde(skip)]
     battle: Option<Skirmish>,
 }
 
@@ -71,7 +77,7 @@ impl World {
         let mut world = Self {
             seed,
             scenario,
-            tick: 0,
+            tick: Tick(0),
             units: vec![],
             buildings: vec![],
             credits: 100,
@@ -87,12 +93,13 @@ impl World {
         };
         let mut spawn = |id, owner, at: Tile| {
             world.units.push(Unit {
-                id,
-                owner,
+                id: UnitId(id),
+                owner: PlayerId::try_from(owner).expect("known baseline owner"),
+                kind: UnitKind::Scout,
                 position: at.into(),
                 goal: None,
                 retries: None,
-                health: 10,
+                health: Health(10),
             })
         };
         match scenario {
@@ -112,18 +119,31 @@ impl World {
 
     /// Index of the next command batch, starting at zero.
     pub fn tick(&self) -> u32 {
-        self.tick
+        self.tick.0
+    }
+
+    /// Creation order is stable. Production appends and removal preserves order.
+    fn unit(&self, id: UnitId) -> Option<&Unit> {
+        self.units
+            .binary_search_by_key(&id, |u| u.id)
+            .ok()
+            .map(|i| &self.units[i])
+    }
+
+    /// Missing and destroyed units have no role.
+    pub fn unit_kind(&self, id: u32) -> Option<UnitKind> {
+        self.unit(UnitId(id)).map(|u| u.kind)
     }
 
     /// Current tile of a live unit.
     pub fn tile(&self, id: u32) -> Option<(u8, u8)> {
-        let Tile(x, y) = self.units.iter().find(|u| u.id == id)?.position.tile();
+        let Tile(x, y) = self.unit(UnitId(id))?.position.tile();
         Some((x, y))
     }
 
     /// Remaining health, or None after removal.
     pub fn health(&self, id: u32) -> Option<u8> {
-        self.units.iter().find(|u| u.id == id).map(|u| u.health)
+        self.unit(UnitId(id)).map(|u| u.health.0)
     }
 
     /// Remaining construction budget and number of successful placements.
@@ -157,12 +177,12 @@ impl World {
         }
         if self.battle.is_some() {
             self.battle_tick(&mut events);
-            self.tick += 1;
+            self.tick.0 += 1;
             return events;
         }
         if let Some(field) = &mut self.field {
             field.advance(&mut self.units, &[]);
-            self.tick += 1;
+            self.tick.0 += 1;
             return events;
         }
         for unit in &mut self.units {
@@ -173,7 +193,7 @@ impl World {
                 }
             }
         }
-        self.tick += 1;
+        self.tick.0 += 1;
         events
     }
 
@@ -195,7 +215,7 @@ impl World {
                 let Some(actor) = self
                     .units
                     .iter_mut()
-                    .find(|u| u.id == unit && u.owner == player)
+                    .find(|u| u.id == UnitId(unit) && u8::from(u.owner) == player)
                 else {
                     return false;
                 };
@@ -245,13 +265,13 @@ impl World {
                 let Some(i) = self
                     .units
                     .iter()
-                    .position(|u| u.id == target && u.owner != player)
+                    .position(|u| u.id == UnitId(target) && u8::from(u.owner) != player)
                 else {
                     return false;
                 };
                 let unit = &mut self.units[i];
-                unit.health = unit.health.saturating_sub(4);
-                if unit.health == 0 {
+                unit.health.damage(4);
+                if unit.health.0 == 0 {
                     self.units.remove(i);
                     events.push(Event::Destroyed(target));
                 }
@@ -282,7 +302,7 @@ impl World {
                 let tile = u.position.tile();
                 u.id == expected.id
                     && u.owner == expected.owner
-                    && (1..=10).contains(&u.health)
+                    && (1..=10).contains(&u.health.0)
                     && tile.valid()
                     && Position::from(tile) == u.position
                     && u.goal.is_none_or(Tile::valid)

@@ -358,7 +358,7 @@ fn sync(
             .iter()
             .find(|u| u.id == unit.id)
             .map_or(to, |u| field::position(u.at));
-        let role = battle.map_or(Product::Scout, |b| b.unit_product(unit.id));
+        let role = unit.kind.into();
         let alpha = if game.phase == Phase::Running && !game.replay.finished() {
             clock.overstep_fraction()
         } else {

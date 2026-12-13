@@ -121,8 +121,8 @@ fn build(
     if side.blocked(item).is_none() {
         return (Some(item), why);
     }
-    if side.factory
-        && side.credits + side.cargo < side.price(item)
+    if side.built(cco_core::Product::Factory)
+        && side.credits() + side.cargo < side.price(item)
         && (threat || side.stock == 0)
         && side.blocked(Product::Scout).is_none()
     {
@@ -187,7 +187,7 @@ impl Commander {
             tick,
             player: p,
             bot: self.profile.bot,
-            credits: s.credits,
+            credits: s.credits(),
             income_pending: s.cargo,
             units: ids.len(),
             contacts: seen.len(),
