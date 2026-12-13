@@ -1,0 +1,207 @@
+# CrushConquerAndObliterate Rust implementation plan
+
+**Status** — In progress. See the [migration baseline](docs/baseline.md) for M0.
+
+## Goal and scope
+
+Build a standalone Rust version of CrushConquerAndObliterate (CCO). Preserve the
+deterministic 2D simulation and the classic isometric view. Render the project's
+3D units and buildings over a flat, textured landscape. Start with Series 9 and
+add the other two factions as their models become available.
+
+Use the C# implementation and its tests as behavioral references. Reuse algorithms
+where they fit. Design Rust types around ownership, domain rules and measured costs.
+Keep the C# application usable as a reference throughout the migration.
+
+The Rust build, tests, tools and releases must work without a KKND2 installation,
+extracted data, converted sprites or legacy asset loaders. This includes terrain,
+maps, interface graphics, fonts, sound, music and gameplay metadata. Use project-owned
+or appropriately licensed replacements. Track missing assets explicitly.
+
+## Architecture
+
+Use a Cargo workspace with Rust 2024 and the stable toolchain. Record the tested
+compiler and Bevy versions, commit the application lockfile and review upgrades
+separately. Introduce crates when they have an independent responsibility.
+
+| Area | C# reference | Proposed Rust responsibility |
+| --- | --- | --- |
+| Simulation | GameCoreLib | `cco_core` owns authoritative state, commands, ticks, rules and events. |
+| World | GameMapGenerationLib, GameCoreLib/Navigation | `cco_map` owns terrain and generation. `cco_pathfinding` computes routes on the grid. |
+| Presentation | GameRenderLib, GameApp | `cco_render`, `cco_ui` and `cco_audio` present the world through Bevy. `cco_game` connects them to the simulation. |
+| AI and training | GameAi.*, GameHeadlessApp | `cco_ai` submits commands. `cco_headless` runs matches and training without graphics. |
+| Recording and multiplayer | GameRecordingLib, GameCoreLib/Multiplayer | `cco_replay` records and verifies matches. `cco_network` transports validated commands and synchronizes peers. |
+| Tools | MapEditorApp, GameReviewLib, GameToolsUi | `cco_editor` and review tools share the game's map and replay readers. |
+
+Keep Bevy and GPU dependencies outside the simulation and headless dependency trees.
+The simulation consumes ordered commands at fixed ticks. It publishes events and
+read-only views keyed by stable entity IDs. Bevy maps those IDs to visual entities,
+interpolates transforms between ticks and converts input into commands. Camera zoom,
+animation timing and rendering frame rate cannot change match outcomes.
+
+Use Bevy's renderer and glTF loader first. Consider custom wgpu work only after
+profiling. Evaluate Serde for data files, tracing for diagnostics and egui for
+developer tools. Keep Rayon out of order-sensitive simulation updates unless tests
+demonstrate deterministic results.
+
+## Milestones
+
+M1 and M2 can proceed independently after M0. M3 joins both efforts. M4 delivers
+the first playable skirmish. M5 and M6 can then proceed independently. Additional
+faction content must not block the Series 9 release candidate.
+
+### M0 — Establish the migration baseline
+
+- Inventory existing C# tests, controls, game modes, map formats, bots and tools.
+  Classify each feature as required for the first skirmish, later release or retirement.
+- Trace dependencies on sprite dimensions, animation frames, installation paths
+  and asset-derived values. Define independent footprints, selection bounds,
+  movement speeds, action timings and attachment points in game units.
+- Select small, reproducible scenarios using synthetic maps and project-owned data.
+  Record seeds, command streams and expected outcomes from the C# logic where possible.
+- Agree on target platforms, reference hardware, resolution and performance budgets.
+  Document the Rust workspace location and scope the existing C# development rules
+  to the C# project before adding Rust code.
+
+**Exit criteria** — A feature checklist, asset inventory and repeatable scenarios
+cover movement, construction, resource collection, combat and visibility. Each
+unavailable reference result has a documented independent expectation.
+
+### M1 — Validate the isometric renderer
+
+- Inspect the GLB exports in `../models/Series9`. Define scale, forward axis,
+  ground origin, footprint, material names, animation clips and variant selection.
+  Keep Blender files as authoring sources. Stage portable GLBs under the game's
+  asset root without relying on a developer's home directory at runtime.
+- Render a textured ground plane and 3D models in one depth-tested scene.
+  Map simulation coordinates to Bevy's XZ plane and reserve Y for visual height.
+  Start with 45° yaw and 30° elevation for a 2:1 view. Compare against a true
+  isometric elevation of about 35.26° before choosing the final angle.
+- Test the control center (`rechenzentrum.glb`), wind turbine (`Operate-loop`)
+  and aircraft (`Flight-loop`). Apply shared team-specific material variants
+  to `TeamColor`. Compare standard and `_kantig` exports at gameplay zoom.
+- Implement pan, zoom, ground picking, selection indicators, shadows and
+  occlusion checks. Test tall buildings, overlapping units and aircraft.
+
+**Exit criteria** — A standalone scene shows two independently colored teams,
+animated models and a readable landscape. Clicking a known tile returns its
+coordinates across the zoom range. Record screenshots, frame times and the
+chosen projection. No legacy installation is present during the test.
+
+### M2 — Build the deterministic simulation foundation
+
+- Review `Fixed64`, `FixedVector2`, `LockstepGameState`, `GameCommandExecutor`
+  and `GameStateHasher`. Specify rounding, overflow, random seeds, iteration
+  order, simultaneous command ordering and entity ID reuse.
+- Implement a headless fixed-tick runner with command validation, canonical
+  state hashing, snapshots and replayable input. Keep floating-point rendering
+  calculations outside authoritative state.
+- Compare domain outcomes with M0 fixtures. Compare hashes between Rust runs
+  using the same canonical encoding. Document intentional behavioral differences.
+
+**Exit criteria** — Repeated runs of the same seed and commands produce identical
+per-tick hashes in debug and release builds. Restoring a snapshot and continuing
+reaches the same final state. The headless runner builds without Bevy or a GPU.
+
+### M3 — Connect terrain, navigation and player input
+
+- Define an independent map format with terrain IDs, passability, resources,
+  spawn points and building footprints. Add a seeded generator and a hand-built test map.
+- Port route finding, movement, collision handling and placement checks.
+  Specify deterministic tie-breaking for equally good routes and contested tiles.
+- Connect the renderer to simulation views. Add click and box selection, move
+  orders, camera controls, minimap and fog of war. Apply visibility rules to
+  selection, overlays and minimap contacts.
+
+**Exit criteria** — A group reaches a reachable destination around obstacles,
+handles blocked goals predictably and respects occupied footprints. The same
+command recording produces matching hashes headlessly and at different frame rates.
+Hidden enemy units cannot be selected or located through the minimap.
+
+### M4 — Deliver a playable Series 9 skirmish
+
+- Implement resource gathering, docking, delivery, construction, production
+  queues, cancellation and technology prerequisites in dependency order.
+- Add targeting, damage, destruction, victory conditions and a simple scripted
+  opponent. Drive visual effects and audio from simulation events.
+- Provide a match setup screen, resource display, build menu, selection details,
+  order feedback, pause and results. Use clearly identified temporary assets
+  for missing original project content.
+
+**Exit criteria** — A player can start a Series 9 mirror match, establish an
+economy, build a base, produce units and finish the match. A headless replay
+reproduces the winner, final tick and resource totals.
+
+### M5 — Restore AI, training and development tools
+
+- Port shared terrain analysis, building placement, economy evaluation and build
+  planning before migrating individual bot strategies. Start with one bot and
+  compare its decisions with recorded C# scenarios.
+- Add seeded batch matches, difficulty settings, diagnostic traces and replay
+  inspection. Restore the remaining bots and optimization workflows according
+  to the M0 checklist.
+- Add map editing, validation, save/load and playtesting using the same map
+  definitions as the game.
+
+**Exit criteria** — A seeded bot tournament can run without a display and report
+reproducible results. An edited map survives a save/load cycle and starts in both
+the graphical client and the headless runner.
+
+### M6 — Verify multiplayer and replays
+
+- Implement lobby setup, map and ruleset identity checks, synchronized start,
+  command exchange and lockstep progression on top of M2.
+- Define handling for late, duplicate and invalid commands, disconnects and
+  incompatible versions. Record the first divergent tick in synchronization reports.
+- Version Rust snapshots and replays. Evaluate legacy file import separately.
+  Do not assume binary compatibility with C# recordings.
+
+**Exit criteria** — Two clients complete a match under simulated latency with
+matching periodic state hashes. A replay reproduces the result. Incompatible
+content is rejected before the match starts and an injected divergence is detected.
+
+### M7 — Profile, package and verify the standalone release
+
+- Benchmark representative bases, moving groups and large battles. Record CPU
+  tick time, GPU frame time, frame-time percentiles, memory and loading time.
+  Treat 1,000 visible units at 60 FPS as a provisional stress target on the M0
+  hardware. Report the model mix, animation count, shadows, zoom and resolution.
+- Address measured bottlenecks with shared meshes and materials, culling,
+  terrain chunks, instancing or levels of detail. Recheck animated units separately.
+- Package a portable build with an asset manifest and license records. Update
+  setup instructions, controls and release documentation for the Rust version.
+  Check all M0 release requirements and document deferred items.
+
+**Exit criteria** — On a clean machine with no KKND2, Blender, C# runtime or
+developer asset paths, launch the packaged game, complete a skirmish, replay it
+and join a multiplayer match. Publish benchmark results and remaining limitations.
+
+### M8 — Add the other factions as content becomes available
+
+- Define shared faction data contracts during M4. Validate them with a small
+  synthetic second faction before the remaining models arrive.
+- Import each faction's own GLBs, animations, economy rules and technology tree.
+  Add explicit Rust behavior for unique mechanics where data alone is insufficient.
+- Verify faction-specific AI, team colors, footprints, production and all matchups.
+
+**Exit criteria** — Each available faction can complete a match against every
+other available faction. No renderer changes are required for ordinary new models.
+
+## Engineering and documentation standards
+
+- Write all source comments, Rustdoc, examples, architecture notes and developer
+  documentation in English. Document public and private types, functions and
+  methods. Explain invariants, units, coordinate conventions, error conditions
+  and determinism requirements. Keep examples executable where practical.
+- Favor small modules, explicit ownership, typed IDs and enums for domain states.
+  Use recoverable errors for invalid input and missing assets. Avoid mirroring
+  C# inheritance hierarchies or introducing abstractions without a concrete use.
+- For each milestone, add unit tests for rules, integration tests for interactions
+  and regression fixtures for corrected bugs. Record the reason for any change
+  to a reference outcome.
+- Run formatting, Clippy, workspace tests, documentation tests and Rustdoc with
+  private items in continuous integration. Treat warnings and broken links as
+  failures. Run a separate headless build and test without legacy assets.
+- Mark a milestone complete only when its exit criteria are demonstrated and
+  the relevant English documentation, test evidence and known limitations are current.
+
