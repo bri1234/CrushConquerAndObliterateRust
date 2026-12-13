@@ -3,6 +3,46 @@ use crate::{Match, controls::Controls};
 use bevy::prelude::*;
 use cco_core::{Action, Outcome, Product, Replay};
 
+/// Opponent selection is local. Only issued commands and production settings are recorded.
+#[derive(Default)]
+pub struct Opponent {
+    pub custom: Option<cco_core::Map>,
+    pub strategy: Option<cco_ai::Bot>,
+    pub level: cco_core::Difficulty,
+    pub brain: Option<cco_ai::Commander>,
+}
+
+impl Opponent {
+    /// Preserve the original scripted match as a selectable baseline.
+    fn cycle(&mut self) {
+        let bots = cco_ai::BOTS;
+        self.strategy = match self.strategy {
+            None => Some(bots[0]),
+            Some(bot) => bots
+                .iter()
+                .position(|&b| b == bot)
+                .and_then(|i| bots.get(i + 1).copied())
+                .or_else(|| self.custom.as_ref().map(|_| bots[0])),
+        };
+    }
+
+    /// Initialize an external controller on the selected arena.
+    fn start(&mut self) -> Replay {
+        if let Some(bot) = self.strategy {
+            let map = self.custom.clone().unwrap_or_else(cco_core::Map::basin);
+            self.brain =
+                Some(cco_ai::Commander::new(&map, 9, 1, bot.into()).expect("validated setup"));
+            Replay::duel(map, 9, [cco_core::Difficulty::Normal, self.level])
+                .expect("validated setup")
+        } else {
+            self.brain = None;
+            Replay::parse(include_bytes!("../../../fixtures/basin.json"))
+                .unwrap()
+                .into_live()
+        }
+    }
+}
+
 /// Presentation state. Pauses never generate simulation ticks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -48,6 +88,8 @@ pub fn over_panel(cursor: Vec2, width: f32) -> bool {
 #[derive(Clone, Copy)]
 enum Intent {
     Start,
+    Bot,
+    Level,
     Slow,
     Resume,
     Pause,
@@ -119,6 +161,28 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 14.,
                 78.,
                 muted,
+            ),
+            Item::button(
+                format!(
+                    "[B]       Opponent    {}",
+                    game.opponent
+                        .strategy
+                        .map_or("Script".into(), |b| format!("{b:?}"))
+                ),
+                KeyCode::KeyB,
+                Intent::Bot,
+            ),
+            Item::button(
+                format!(
+                    "[L]       Difficulty  {}",
+                    if game.opponent.strategy.is_some() {
+                        format!("{:?}", game.opponent.level)
+                    } else {
+                        "Fixed (select a bot)".into()
+                    }
+                ),
+                KeyCode::KeyL,
+                Intent::Level,
             ),
             Item::button("[Enter]   Start skirmish", KeyCode::Enter, Intent::Start),
             Item::button("[H]       Start at half speed", KeyCode::KeyH, Intent::Slow),
@@ -347,7 +411,20 @@ pub fn panel(
         mouse.clear_just_pressed(MouseButton::Left);
     }
     match action {
+        Some(Intent::Bot) => game.opponent.cycle(),
+        Some(Intent::Level) => {
+            if game.opponent.strategy.is_none() {
+                game.opponent.cycle();
+            }
+            let levels = cco_ai::LEVELS;
+            let index = levels
+                .iter()
+                .position(|&l| l == game.opponent.level)
+                .unwrap();
+            game.opponent.level = levels[(index + 1) % levels.len()];
+        }
         Some(Intent::Start | Intent::Slow) => {
+            game.replay = game.opponent.start();
             clock.set_relative_speed(if matches!(action, Some(Intent::Slow)) {
                 0.5
             } else {
@@ -366,9 +443,7 @@ pub fn panel(
             game.phase = Phase::Running;
         }
         Some(Intent::Restart) => {
-            game.replay = Replay::parse(include_bytes!("../../../fixtures/basin.json"))
-                .unwrap()
-                .into_live();
+            game.replay = game.opponent.start();
             game.playback = false;
             game.phase = Phase::Setup;
             game.previous.clear();
@@ -416,6 +491,7 @@ mod tests {
     fn menu_to_victory_and_new_match() {
         let mut app = App::new();
         app.insert_resource(Match {
+            opponent: Default::default(),
             replay: Replay::parse(include_bytes!("../../../fixtures/basin.json"))
                 .unwrap()
                 .into_live(),
@@ -468,5 +544,21 @@ mod tests {
         let reset = app.world().resource::<Match>();
         assert!(reset.phase == Phase::Setup);
         assert_eq!(reset.replay.world().tick(), 0);
+
+        // A selected bot must emit recorded orders without invoking the M4 script.
+        press(&mut app, KeyCode::KeyB);
+        press(&mut app, KeyCode::KeyL);
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..50 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        let live = app.world().resource::<Match>();
+        assert_eq!(live.opponent.strategy, Some(cco_ai::Bot::Neon));
+        let red = &live.replay.world().skirmish().unwrap().sides[1];
+        assert_eq!(red.skill, Some(cco_core::Difficulty::High));
+        assert!(red.factory);
+        let mut recorded = Replay::parse(&live.replay.completed_recording().unwrap()).unwrap();
+        while recorded.step().is_some() {}
+        assert_eq!(live.replay.state_hash(), recorded.state_hash());
     }
 }

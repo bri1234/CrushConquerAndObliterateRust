@@ -134,14 +134,18 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
                 .into_iter()
                 .find(|b| format!("{b:?}").eq_ignore_ascii_case(args[0]))
                 .ok_or("unknown bot")?;
-            let (scores, validation) = league::train(
-                &map(5)?,
-                bot,
-                args[1].parse()?,
-                args[2].parse()?,
-                skill(args[3])?,
-            )?;
+            let arena = map(5)?;
+            let seed = args[1].parse()?;
+            let rounds = args[2].parse()?;
+            let level = skill(args[3])?;
+            let (scores, validation) = league::train(&arena, bot, seed, rounds, level)?;
             let dir = output(args[4])?;
+            fs::write(
+                dir.join("run.json"),
+                serde_json::to_vec_pretty(
+                    &serde_json::json!({"map":arena,"bot":bot,"seed":seed,"rounds":rounds,"difficulty":level,"validation_seed":seed.wrapping_add(rounds.into())}),
+                )?,
+            )?;
             fs::write(dir.join("scores.json"), serde_json::to_vec_pretty(&scores)?)?;
             fs::write(
                 dir.join("profile.json"),

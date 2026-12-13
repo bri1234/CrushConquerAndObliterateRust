@@ -1,6 +1,8 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — In progress. See the [migration baseline](docs/baseline.md) for M0, the [rendering prototype](README.md) for M1 and the [simulation contract](docs/simulation.md) for M2 and [interactive navigation](docs/navigation.md) for M3 and the [Basin skirmish](docs/skirmish.md) for M4.
+**Status** — M5 verified for the current Basin rules. See the [AI and training notes](docs/ai.md) for scope and remaining differences, and the [editor guide](docs/editor.md). M6 is next.
+
+Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
 ## Goal and scope
 

@@ -1,6 +1,7 @@
 //! Interactive Series 9 battlefield and deterministic recording playback.
 mod command;
 mod controls;
+mod editor;
 mod effects;
 mod field;
 mod view;
@@ -11,7 +12,28 @@ use command::Phase;
 /// Run a live match, or open a navigation recording passed on the command line.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
+    let mut opponent = command::Opponent::default();
     let (replay, playback) = match args.next() {
+        Some(flag) if flag == "--editor" => {
+            let path = args.next().unwrap_or_else(|| "basin-edit.json".into());
+            if args.next().is_some() {
+                return Err("expected --editor [FILE]".into());
+            }
+            return editor::run(path.into());
+        }
+        Some(flag) if flag == "--arena" => {
+            let path = args.next().ok_or("expected --arena FILE")?;
+            let map = cco_core::Map::parse(&std::fs::read(path)?)?;
+            for p in 0..=1 {
+                cco_ai::Analysis::scan(&map, p)?;
+            }
+            opponent.custom = Some(map.clone());
+            opponent.strategy = Some(cco_ai::Bot::Neon);
+            (
+                Replay::duel(map, 9, [cco_core::Difficulty::Normal; 2])?,
+                false,
+            )
+        }
         None => (
             Replay::parse(include_bytes!("../../../fixtures/basin.json"))?.into_live(),
             false,
@@ -57,6 +79,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }))
     .insert_resource(Time::<Fixed>::from_hz(5.))
     .insert_resource(Match {
+        opponent,
         phase: if skirmish && !playback {
             Phase::Setup
         } else {
@@ -97,6 +120,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Simulation and a single presentation sample for interpolation.
 #[derive(Resource)]
 struct Match {
+    opponent: command::Opponent,
     replay: Replay,
     playback: bool,
     previous: Vec<Contact>,
@@ -110,6 +134,12 @@ struct Match {
 fn simulate(mut game: ResMut<Match>) {
     if game.phase != Phase::Running || game.replay.finished() {
         return;
+    }
+    let Match {
+        opponent, replay, ..
+    } = &mut *game;
+    if let Some(brain) = &mut opponent.brain {
+        brain.think(replay);
     }
     game.previous = game.replay.world().contacts(0).collect();
     let Some(events) = game.replay.step() else {
@@ -372,6 +402,7 @@ mod tests {
                 )))
                 .insert_resource(Time::<Fixed>::from_hz(5.))
                 .insert_resource(Match {
+                    opponent: Default::default(),
                     replay: Replay::parse(recording).unwrap(),
                     previous: vec![],
                     playback: false,

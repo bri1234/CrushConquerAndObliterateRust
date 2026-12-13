@@ -6,6 +6,18 @@ and [map format and navigation rules](docs/navigation.md).
 
 ![Blue base with converter, tanker and factory](docs/basin.png)
 
+## AI and map editor
+
+Press B in setup to cycle through Script, Neon, Argon, Helium and Xenon.
+L selects a difficulty. The original M4 script remains the default.
+See the [AI and training guide](docs/ai.md) and [editor guide](docs/editor.md).
+
+~~~powershell
+cargo run --locked -- --editor basin-edit.json
+cargo run --release --locked -p cco_headless -- --tournament 42 1 normal
+cargo run --locked -- fixtures/duel.json
+~~~
+
 ## Run
 
 Install stable Rust with Cargo and a native linker. The project was tested with

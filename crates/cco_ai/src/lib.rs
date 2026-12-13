@@ -51,7 +51,7 @@ impl From<Bot> for Profile {
             Bot::Neon => (3, 60, 3),
             Bot::Argon => (4, 80, 0),
             Bot::Helium => (3, 65, 2),
-            Bot::Xenon => (2, 35, 1),
+            Bot::Xenon => (2, 35, 0),
         };
         Self {
             bot,
