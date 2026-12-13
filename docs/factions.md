@@ -54,6 +54,7 @@ The queue, cancellation and five-tick-per-second clock follow the
 | 6 · Maintenance depot | 80 credits, 20 ticks, 2×2, requires Factory | Unavailable |
 | 7 · Reaper | 95 credits, 22 base ticks, 32 HP, 7 damage, requires Factory and Turbine | Unavailable |
 | 8 · SysTech | 45 credits, 13 base ticks, 12 HP, no attack, requires Factory and Depot | Unavailable |
+| 9 · Transport glider | 100 credits, 20 base ticks, 28 HP, no attack, 10 places, requires Factory | Unavailable |
 
 See [advanced orders](skirmish.md#advanced-orders) for the production bonus
 and automatic repairs. The new balance values are provisional.
@@ -69,7 +70,7 @@ keeps the larger Series 9 pads clear so every accepted arena can host both.
 
 The local authoring folders `models/Survivors` and `models/Mutants` each
 started as a copy of the 96 Blender files and 96 GLBs under `models/Series9`.
-These folders are outside the Rust repository. Only the ten runtime roles
+These folders are outside the Rust repository. Only the eleven runtime roles
 per faction are staged in the repository. No authoring folder is required to play.
 
 1. Edit the appropriate faction's Blender source and export its GLB.

@@ -41,6 +41,9 @@ impl BattleTick<'_> {
                 side.credits.0 += side.faction.salvage(side.built(Product::Factory));
                 events.push(Event::Blast(u.position.tile()));
                 events.push(Event::Destroyed(u.id.0));
+                if let Some(flight) = &u.flight {
+                    events.extend(flight.passenger_ids().map(Event::Destroyed));
+                }
             }
         }
         self.units.retain(|u| u.health.0 > 0);

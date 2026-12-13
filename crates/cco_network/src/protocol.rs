@@ -80,6 +80,10 @@ pub(super) fn valid(orders: &[Intent]) -> bool {
     orders.len() <= PER_TICK
         && orders.iter().all(|i| match i {
             Intent::Action(Action::Place(_, t)) => t.0 < SIDE && t.1 < SIDE,
+            Intent::Action(Action::Board { unit, carrier }) => {
+                *unit != 0 && *carrier != 0 && unit != carrier
+            }
+            Intent::Action(Action::Unload { carrier }) => *carrier != 0,
             Intent::Action(_) => true,
             Intent::Stop { unit } => *unit != 0,
             Intent::Move { unit, to }

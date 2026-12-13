@@ -8,6 +8,7 @@ pub use world::domain::{Building, BuildingKind, BuildingState, UnitKind};
 pub use world::formation::Formation;
 pub use world::navigation::{Contact, Fog};
 pub use world::placement::{PlacementError, Site};
+pub use world::skirmish::transport::{Flight, GLIDER_CAPACITY};
 mod replay;
 mod world;
 pub use world::skirmish::{Action, Difficulty, Job, Outcome, Product, Side, Skirmish};

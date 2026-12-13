@@ -60,7 +60,7 @@ cargo run --release --locked -p cco_headless -- fixtures/network.json --resume t
 
 The Rust transport uses TCP with a four-byte big-endian size followed by
 1 to 16,384 bytes of JSON. A partial read or write can span multiple renders.
-The two clients compare protocol 3, replay and snapshot versions, faction pair, ruleset,
+The two clients compare protocol 4, replay and snapshot versions, faction pair, ruleset,
 SHA-256 of the reserialized map, seed, five ticks per second and the initial
 state hash. Both peers must exchange ready messages after these checks.
 
@@ -122,6 +122,7 @@ runs the same orders on an accelerated clock, captures its view at tick 85
 and exits after writing the report. Clear the variable in each terminal with
 `Remove-Item Env:CCO_SMOKE` before returning to manual play.
 
-Protocol 3 adds per-unit waypoint and halt commands. Both peers record the
+Protocol 3 introduced per-unit waypoint and halt commands. Protocol 4 adds
+boarding and unloading. Both peers record the
 same slots in confirmed tick order. Existing recordings remain playable.
 Use matching client builds for new sessions.

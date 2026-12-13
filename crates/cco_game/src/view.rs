@@ -159,15 +159,15 @@ pub fn capture(
         );
     }
     if smoke && game.playback && game.replay.world().skirmish().is_some() {
-        let roster = mode.as_deref() == Some(std::ffi::OsStr::new("roster"));
-        if game.replay.world().tick() >= (if roster { 170 } else { 100 }) && !milestones.0 {
+        let (tick, capture) = match mode.as_ref().and_then(|v| v.to_str()) {
+            Some("roster") => (170, "target/roster.png"),
+            Some("airlift") => (72, "target/airlift.png"),
+            _ => (100, "target/basin.png"),
+        };
+        if game.replay.world().tick() >= tick && !milestones.0 {
             commands
                 .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(if roster {
-                    "target/roster.png"
-                } else {
-                    "target/basin.png"
-                }));
+                .observe(save_to_disk(capture));
             milestones.0 = true;
         }
         if game.phase == crate::Phase::Results {

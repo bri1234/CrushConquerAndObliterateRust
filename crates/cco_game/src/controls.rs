@@ -249,6 +249,15 @@ pub fn input(
             marquee.height = px(rect.height());
         }
     }
+    if buttons.just_pressed(MouseButton::Right)
+        && radar.is_none()
+        && !game.playback
+        && let Some(&carrier) = hits(&points, cursor, cursor).first()
+        && game.replay.world().flight(me, carrier).is_some()
+        && board_selection(&mut game, &state.selected, carrier)
+    {
+        return;
+    }
     if order
         && !game.playback
         && !state.selected.is_empty()
@@ -257,6 +266,39 @@ pub fn input(
         let append = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
         order_move(&mut game, &state, t, append);
     }
+}
+
+/// Right clicking a friendly glider orders only selected ground actors to board.
+pub(super) fn board_selection(game: &mut Match, selected: &[u32], carrier: u32) -> bool {
+    let me = game.player();
+    let w = game.replay.world();
+    if w.flight(me, carrier).is_none() {
+        return false;
+    }
+    let orders: Vec<_> = selected
+        .iter()
+        .filter(|&&id| w.unit_kind(id).is_some_and(|k| k.places().is_some()))
+        .map(|&unit| cco_core::Action::Board { unit, carrier })
+        .collect();
+    if orders.is_empty() {
+        return false;
+    }
+    if let Some(link) = &mut game.network {
+        let batch: Vec<_> = orders
+            .into_iter()
+            .map(cco_network::Intent::Action)
+            .collect();
+        if !link.session.queue(&batch) {
+            game.feedback = "Order batch full".into();
+            return true;
+        }
+    } else {
+        for order in orders {
+            game.replay.command(order);
+        }
+    }
+    game.feedback = "Approaching glider".into();
+    true
 }
 
 /// Resolve the group once. Every peer receives the same concrete destinations.

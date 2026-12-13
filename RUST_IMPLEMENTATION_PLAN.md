@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M16 adds queued routes. M17 covers air transport. See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M16 and M17 are complete. See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -358,6 +358,11 @@ cover exact arrivals, halt, overflow, blocked stops and the guest seat.
 
 **Exit criteria** — Demonstrate transport in the portable game, confirm
 the remote seat and verify older recordings against the previous rules.
+
+**Verification** — The [airlift recording](fixtures/airlift.json) crosses
+water with a Scout. The [package check](scripts/verify-release.ps1) verifies
+boarding, delivery and the final tick. Core and loopback tests exercise
+checkpoint recovery and remote commands. See [evidence](docs/verification.md).
 
 ## Engineering and documentation standards
 

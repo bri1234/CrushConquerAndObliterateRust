@@ -114,14 +114,18 @@ pub(crate) fn sync(
                 ))
                 .observe(configure);
         };
+    // Interpolate altitude together with the position. Keep the nose level
+    // when the aircraft descends without changing its horizontal position.
+    let position =
+        |u: &cco_core::Contact| field::position(u.at) + Vec3::Y * if u.airborne { 1.6 } else { 0. };
     for unit in world.contacts(game.player()) {
-        let to = field::position(unit.at);
+        let to = position(&unit);
         let from = game
             .previous
             .binary_search_by_key(&unit.id, |u| u.id)
             .ok()
             .map(|i| &game.previous[i])
-            .map_or(to, |u| field::position(u.at));
+            .map_or(to, position);
         let role = unit.kind.into();
         let alpha = if game.phase == Phase::Running && !game.replay.finished() {
             clock.overstep_fraction()
@@ -138,7 +142,7 @@ pub(crate) fn sync(
             visual,
             from.lerp(to, alpha),
             1.,
-            to - from,
+            (to - from) * Vec3::new(1., 0., 1.),
         );
     }
     for base in map.bases() {

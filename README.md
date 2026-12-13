@@ -11,6 +11,8 @@ for the converter and factory. **Tab** shows [advanced production](docs/skirmish
 Place a turbine or depot with **5** or **6**. Train a Reaper or SysTech
 with **7** or **8**. Try the demonstration with
 `cargo run --locked -- fixtures/series9.json`.
+For a [river crossing by glider](docs/skirmish.md#air-transport), run
+`cargo run --locked -- fixtures/airlift.json`.
 
 For the simulation structure and reproducible performance checks see
 [the typed runtime model](docs/simulation.md#typed-runtime-model) and
@@ -120,6 +122,11 @@ river with Q and protect your headquarters against the red waves.
 | P during play | Toggle automatic or manual placement. Left-click to confirm a green site. |
 | 1 / 2 | Build the income / production site |
 | 3 / 4 | Produce the light / heavy unit |
+| Tab | Switch production pages for Series 9, Survivors and Mutants |
+| 5 / 6 | Place a turbine / maintenance depot |
+| 7 / 8 / 9 | Train a Reaper / SysTech / transport glider |
+| Right click a friendly glider | Board selected ground units |
+| U | Unload the selected glider when landed |
 | X | Cancel the newest order with a full refund |
 | Q | Order all combat units toward the enemy HQ |
 | Space | Pause or resume offline |

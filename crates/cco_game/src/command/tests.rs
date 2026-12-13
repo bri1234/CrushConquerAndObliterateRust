@@ -346,3 +346,49 @@ fn append_and_halt_use_the_active_selection() {
     app.world_mut().run_schedule(FixedUpdate);
     assert_eq!(stops(&app), 0);
 }
+
+#[test]
+fn glider_shortcut_board_and_unload_share_the_game_commands() {
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    for (key, ticks) in [
+        (KeyCode::Digit1, 15),
+        (KeyCode::Digit2, 20),
+        (KeyCode::Tab, 0),
+        (KeyCode::Digit9, 20),
+    ] {
+        press(&mut app, key);
+        for _ in 0..ticks {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+    }
+    assert!(crate::controls::board_selection(
+        &mut app.world_mut().resource_mut::<Match>(),
+        &[1],
+        3
+    ));
+    for _ in 0..4 {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    assert_eq!(
+        app.world()
+            .resource::<Match>()
+            .replay
+            .world()
+            .flight(0, 3)
+            .unwrap()
+            .used(),
+        3
+    );
+    app.world_mut().resource_mut::<Controls>().selected.push(3);
+    press(&mut app, KeyCode::KeyU);
+    app.world_mut().run_schedule(FixedUpdate);
+    assert!(
+        app.world()
+            .resource::<Match>()
+            .replay
+            .world()
+            .tile(1)
+            .is_some()
+    );
+}

@@ -259,7 +259,12 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
             ));
         }
         let first = if expanded && controls.advanced { 4 } else { 0 };
-        for (i, (key, item)) in PRODUCTS.into_iter().enumerate().skip(first).take(4) {
+        for (i, (key, item)) in PRODUCTS
+            .into_iter()
+            .enumerate()
+            .skip(first)
+            .take(if first == 0 { 4 } else { 5 })
+        {
             let name = us.faction.product(item).name;
             let state = if us.built(item) {
                 "Built".to_owned()
@@ -314,6 +319,29 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
         28.,
         CYAN,
     ));
+    if let [id] = controls.selected.as_slice()
+        && !game.playback
+        && let Some(flight) = w.flight(me, *id)
+    {
+        let state = if flight.unloading() {
+            "Pending"
+        } else if flight.airborne() {
+            "Flying"
+        } else {
+            "Landed"
+        };
+        let mut row = Item::button(
+            format!(
+                "[U] Unload {}/{} {state}",
+                flight.used(),
+                cco_core::GLIDER_CAPACITY
+            ),
+            KeyCode::KeyU,
+            Intent::Order(Action::Unload { carrier: *id }),
+        );
+        row.disabled = flight.used() == 0;
+        list.push(row);
+    }
     let hp: u32 = controls
         .selected
         .iter()

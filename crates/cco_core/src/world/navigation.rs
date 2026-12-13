@@ -16,6 +16,7 @@ pub enum Fog {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Contact {
     pub kind: UnitKind,
+    pub airborne: bool,
     pub id: u32,
     pub owner: u8,
     pub at: Tile,
@@ -31,7 +32,7 @@ pub(super) struct Field {
 
 /// Find the first step of a shortest route. If the destination is blocked,
 /// minimize remaining distance, then route length, then row-major index.
-fn route(
+pub(super) fn route(
     start: Tile,
     goal: Tile,
     blocked: &[bool; AREA],
@@ -110,28 +111,23 @@ impl Field {
             occupied[t.index()] = true;
         }
         for u in units.iter() {
-            occupied[u.position.tile().index()] = true;
+            if !u.airborne() {
+                occupied[u.position.tile().index()] = true;
+            }
         }
         // All actors move serially. The same allocation serves every search.
         let mut frontier = VecDeque::new();
         for u in units.iter_mut() {
+            if u.flight.is_some() {
+                continue;
+            }
             let Some(goal) = u.goal else { continue };
             let start = u.position.tile();
             occupied[start.index()] = false;
             let next = route(start, goal, &occupied, &mut frontier);
             occupied[next.index()] = true;
             u.position = next.into();
-            if next == start
-                && next != goal
-                && let Some(left) = &mut u.retries
-                && *left > 0
-            {
-                *left -= 1;
-                continue;
-            }
-            if next == goal || next == start {
-                u.next_leg();
-            }
+            u.finish_step(start, next, goal);
         }
         self.update(units);
     }
@@ -152,6 +148,8 @@ impl World {
                 goal: None,
                 retries: None,
                 pending: Default::default(),
+                flight: None,
+                boarding: None,
                 health: Health(10),
             })
             .collect();
@@ -179,6 +177,8 @@ impl World {
             let at = u.position.tile();
             if u.owner != s.owner
                 || u.id != s.id
+                || u.flight.is_some()
+                || u.boarding.is_some()
                 || !u.valid_route()
                 || u.health != Health(10)
                 || !field.map.passable(at)
@@ -220,6 +220,7 @@ impl World {
                 id: u.id.0,
                 owner: u.owner.into(),
                 kind: u.kind,
+                airborne: u.airborne(),
                 at,
             })
         })
@@ -240,6 +241,6 @@ impl World {
             && !self
                 .units
                 .iter()
-                .any(|u| u.position.tile().within(at, size))
+                .any(|u| !u.airborne() && u.position.tile().within(at, size))
     }
 }

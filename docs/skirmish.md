@@ -49,7 +49,7 @@ peer rechecks placement on the confirmed tick before debiting credits.
 ### Advanced orders
 
 For Series 9, Survivors and Mutants, **Tab** changes the production page.
-Keys **1** through **8** work on either page. The two extra buildings
+Keys **1** through **9** work on either page. The two extra buildings
 always need a left click on a valid site, even when automatic pads are on.
 
 - **5** places a wind turbine after the converter. Mobile orders paid for
@@ -67,6 +67,35 @@ Current bots use the basic production page. Run
 `cargo run --locked -- fixtures/series9.json` for a 185-tick demonstration.
 
 ![Depot at left, turbine at right, SysTech beside HQ and Reaper in front](roster.png)
+
+### Air transport
+
+Press **9** after the factory completes to build a transport glider. The
+provisional cost is 100 credits and 20 ticks on normal difficulty, or
+16 ticks with a turbine. The glider has 28 HP and no attack.
+
+1. Select ground units and right-click a friendly glider. Accepted orders
+   reserve space immediately. Units approach and board once adjacent to
+   the landed glider. A new move or halt releases a unit's reservation.
+2. Select the glider and right-click the destination. Use **Shift + right
+   click** to add stops. A glider crosses water, buildings and ground units.
+   It attempts to land one tick after the final stop. If the ground is
+   blocked, clear it or choose another landing site.
+3. With one glider selected, press **U** or click **Unload**. An in-flight
+   request waits for landing. Passengers leave in boarding order on free
+   neighboring cells, scanning rows from top left. If space runs out,
+   unloading resumes when cells become available. A new move or halt
+   cancels the request.
+
+The glider holds ten places. Provisional costs are one for a SysTech,
+three for a Scout, four for a Striker and five for a Reaper. Carried units
+retain their identity and health but provide no vision, attacks or repairs.
+They are lost if the carrier is destroyed. Bots do not use gliders.
+
+Run `cargo run --locked -- fixtures/airlift.json` to watch a Scout cross
+the river. The selected glider shows the number of occupied places.
+
+![A glider crossing the river with three of ten places occupied](airlift.png)
 
 ### Economy and combat
 

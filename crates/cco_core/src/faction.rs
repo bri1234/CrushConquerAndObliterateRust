@@ -81,13 +81,14 @@ const fn mobile(
     }
 }
 
-use Product::{Converter, Depot, Factory, Reaper, Scout, Striker, SysTech, Turbine};
+use Product::{Converter, Depot, Factory, Glider, Reaper, Scout, Striker, SysTech, Turbine};
 
 /// Prices and timings for the expanded project roster. Site dependencies
 /// are evaluated at order time, including mobile production bonuses.
 const TURBINE: Blueprint = site("Turbine", 65, 15, 1, &[Converter]);
 const DEPOT: Blueprint = site("Depot", 80, 20, 2, &[Factory]);
 const REAPER: Blueprint = mobile("Reaper", 95, 22, 32, 7, &[Factory, Turbine]);
+const GLIDER: Blueprint = mobile("Glider", 100, 20, 28, 0, &[Factory]);
 const TECH: Blueprint = mobile("SysTech", 45, 13, 12, 0, &[Factory, Depot]);
 
 /// Original M4 values, including the production sequence used by the script.
@@ -166,6 +167,7 @@ impl Faction {
             Depot => &DEPOT,
             Reaper => &REAPER,
             SysTech => &TECH,
+            Glider => &GLIDER,
         }
     }
 

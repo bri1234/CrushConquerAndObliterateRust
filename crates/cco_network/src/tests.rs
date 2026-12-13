@@ -395,3 +395,49 @@ fn guest_queues_and_cancels_confirmed_waypoints() {
     assert_eq!(p.red.state_hash(), p.blue.state_hash());
     assert_eq!(p.red.completed_recording(), p.blue.completed_recording());
 }
+
+/// The guest issues every order, including a request while still airborne.
+#[test]
+fn guest_airlift_survives_lockstep_and_playback() {
+    let mut pair = Pair::running();
+    pair.advance();
+    for (action, ticks) in [
+        (Action::Purchase(Product::Converter), 15),
+        (Action::Purchase(Product::Factory), 20),
+        (Action::Purchase(Product::Glider), 20),
+        (
+            Action::Board {
+                unit: 2,
+                carrier: 3,
+            },
+            5,
+        ),
+    ] {
+        assert!(pair.guest.queue(&[Intent::Action(action)]));
+        for _ in 0..ticks {
+            pair.advance();
+        }
+    }
+    assert_eq!(pair.blue.world().flight(1, 3).unwrap().used(), 3);
+    assert!(pair.guest.queue(&[
+        Intent::Waypoint {
+            unit: 3,
+            to: Tile(15, 6)
+        },
+        Intent::Waypoint {
+            unit: 3,
+            to: Tile(9, 6)
+        },
+        Intent::Action(Action::Unload { carrier: 3 }),
+    ]));
+    for _ in 0..12 {
+        pair.advance();
+    }
+    assert_eq!(pair.red.world().tile(3), Some((9, 6)));
+    assert!(pair.blue.world().tile(2).is_some());
+    assert_eq!(pair.red.world().flight(1, 3).unwrap().used(), 0);
+    assert_eq!(pair.red.state_hash(), pair.blue.state_hash());
+    let mut playback = Replay::parse(&pair.blue.completed_recording().unwrap()).unwrap();
+    while playback.step().is_some() {}
+    assert_eq!(playback.state_hash(), pair.red.state_hash());
+}

@@ -29,13 +29,20 @@ struct Unit {
     #[serde(default, skip_serializing_if = "std::collections::VecDeque::is_empty")]
     pending: std::collections::VecDeque<Tile>,
     health: Health,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flight: Option<Box<skirmish::transport::Flight>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    boarding: Option<UnitId>,
 }
 
 /// Outcomes from the last transition. Events are external to authoritative state.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Event {
     /// The order was illegal when its turn came.
-    Rejected { player: u8, sequence: u32 },
+    Rejected {
+        player: u8,
+        sequence: u32,
+    },
     /// A target was removed during this tick.
     Destroyed(u32),
     /// A purchase joined the faction's queue.
@@ -52,6 +59,9 @@ pub enum Event {
     Impact(Tile, Tile),
     /// A unit or headquarters was removed.
     Blast(Tile),
+    /// An actor leaves ground play or returns with its original identity.
+    Boarded(u8, u32, u32),
+    Unloaded(u8, u32, u32, Tile),
     /// End of a skirmish.
     Finished(Outcome),
 }
@@ -105,6 +115,8 @@ impl World {
                 goal: None,
                 retries: None,
                 pending: Default::default(),
+                flight: None,
+                boarding: None,
                 health: Health(10),
             })
         };
@@ -319,6 +331,8 @@ impl World {
                     && (1..=10).contains(&u.health.0)
                     && tile.valid()
                     && Position::from(tile) == u.position
+                    && u.flight.is_none()
+                    && u.boarding.is_none()
                     && u.pending.is_empty()
                     && u.retries.is_none()
                     && u.goal.is_none_or(Tile::valid)

@@ -5,6 +5,19 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M16 and M17
+
+The portable check plays `fixtures/waypoints.json` through tick 13
+(`8097aed3b5eeebf6`) and `fixtures/airlift.json` through tick 100
+(`99564423bdf4819f`). It checks that Scout 1 boards glider 3 at tick 58
+and disembarks at (13, 16) at tick 75. The graphical run captures the
+[glider over water](airlift.png) at tick 72.
+
+Core tests cover the route limit, cancellation, capacity reservations,
+blocked exits, carrier loss and restoring a checkpoint mid-flight.
+Loopback tests issue waypoint, halt, boarding and unloading orders from
+the guest. Protocol 4 requires matching builds for live sessions.
+
 ## M13 through M15
 
 The M12 tick-160 checkpoint is stored in `crates/cco_core/tests/data`.
@@ -30,7 +43,7 @@ live, replay, network, editor and advanced production scenarios.
   The workspace has 80 tests. All twelve fixtures are checked for matching
   debug and release traces and cross-profile checkpoint recovery.
 
-The portable build includes 36 verified GLBs. The release check plays
+The M12 portable build included 36 verified GLBs. The release check plays
 `fixtures/series9.json` in the packaged client and captures the four
 new roles at tick 170. The expected tick 185 hash is `d6407ed345079ef7`.
 See [the reference frame](roster.png).
@@ -115,5 +128,5 @@ The game resolved its six GLBs beside the executable.
 | Construction, harvesting, combat and scripted AI | The Basin supports a complete mirror match. Manual placement, turbine bonuses and repairs are available. Bots use the original sites and products. |
 | Lockstep, recording and review | [Network guide](multiplayer.md) covers two trusted peers. The headless inspector and checkpoints support review. No C# recording import, reconnect or public matchmaking. |
 | Random maps and headless matches | Seeded skirmishes support AI, multiplayer and map export. The 24 by 24 maps have mirrored starts and dedicated sites. The navigation generator remains available. |
-| AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. M16 adds queued movement. Full behavior parity and transport remain deferred. |
+| AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. M16 adds queued movement. M17 adds transport. Full AI behavior parity remains deferred. |
 | Independent assets | Procedural terrain, Bevy font, generated cues and local Series 9 exports. No installation discovery, sprite conversion or legacy readers. Final sound, music, art, further factions and balance tables are outstanding. |

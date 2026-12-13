@@ -84,7 +84,9 @@ impl Serialize for World {
                 match u.kind {
                     UnitKind::Scout => {}
                     UnitKind::Striker => strikers.push(u.id),
-                    UnitKind::Reaper | UnitKind::SysTech => specialists.push((u.id, u.kind.into())),
+                    UnitKind::Reaper | UnitKind::SysTech | UnitKind::Glider => {
+                        specialists.push((u.id, u.kind.into()))
+                    }
                 }
             }
             MatchRecord {

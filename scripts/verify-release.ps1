@@ -117,3 +117,15 @@ $roster = Complete-CcoCheck (Start-CcoCheck 'roster' 'target/series9.json' 'rost
 if ($roster -notmatch '(?m)^185 d6407ed345079ef7 ') {throw 'Advanced roster replay mismatch'}
 if ((Get-Item -LiteralPath (Join-Path $work 'target/roster.png')).Length -lt 1024) {throw 'Missing roster capture'}
 Write-Output 'Verified Series 9 expansion at tick 185 and captured the four advanced roles.'
+
+# Verify queued movement in the simulator and a complete flight in the graphical client.
+Copy-Item -LiteralPath (Join-Path $root 'fixtures/waypoints.json') -Destination (Join-Path $work 'target/waypoints.json')
+$route = Complete-CcoCheck (Start-CcoCheck 'waypoints' 'target/waypoints.json' 'release' 'cco_headless.exe')
+if ($route -notmatch '(?m)^13 8097aed3b5eeebf6 ') {throw 'Waypoint replay mismatch'}
+Copy-Item -LiteralPath (Join-Path $root 'fixtures/airlift.json') -Destination (Join-Path $work 'target/airlift.json')
+$airlift = Complete-CcoCheck (Start-CcoCheck 'airlift' 'target/airlift.json' 'airlift')
+if ($airlift -notmatch '(?m)^58 .*Boarded\(0, 1, 3\)' -or
+    $airlift -notmatch '(?m)^75 .*Unloaded\(0, 1, 3, Tile\(13, 16\)\)' -or
+    $airlift -notmatch '(?m)^100 99564423bdf4819f ') {throw 'Airlift replay mismatch'}
+if ((Get-Item -LiteralPath (Join-Path $work 'target/airlift.png')).Length -lt 1024) {throw 'Missing airlift capture'}
+Write-Output 'Verified queued waypoints, boarding, flight and unloading.'

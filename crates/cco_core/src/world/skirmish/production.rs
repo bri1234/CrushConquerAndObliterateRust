@@ -68,8 +68,14 @@ impl World {
                 side.credits.0 += side.price(job.product);
                 events.push(Event::Cancelled(p, job.product));
             }
+            Action::Board { unit, carrier } => return self.board(p, unit, carrier),
+            Action::Unload { carrier } => return self.request_unload(p, carrier),
             Action::Assault => {
-                for u in self.units.iter_mut().filter(|u| u8::from(u.owner) == p) {
+                for u in self
+                    .units
+                    .iter_mut()
+                    .filter(|u| u8::from(u.owner) == p && u.flight.is_none())
+                {
                     u.redirect(Some(battle.layout.home(1 - p)), false);
                 }
             }
@@ -128,7 +134,10 @@ impl BattleTick<'_> {
                 let Some(at) = battle.exits(p).into_iter().find(|t| {
                     !reserved.contains(t)
                         && self.field.map.passable(*t)
-                        && !self.units.iter().any(|u| u.position.tile() == *t)
+                        && !self
+                            .units
+                            .iter()
+                            .any(|u| !u.airborne() && u.position.tile() == *t)
                 }) else {
                     return;
                 };
@@ -143,6 +152,8 @@ impl BattleTick<'_> {
                     goal: None,
                     retries: None,
                     pending: Default::default(),
+                    flight: (kind == super::UnitKind::Glider).then(Box::default),
+                    boarding: None,
                     health: Health(health),
                 });
                 at

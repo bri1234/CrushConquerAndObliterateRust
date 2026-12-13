@@ -67,7 +67,7 @@ pub fn setup(mut commands: Commands, game: Res<Match>) {
     if game.replay.world().skirmish().is_none() {
         return;
     }
-    for i in 0..16 {
+    for i in 0..17 {
         commands.spawn((
             Row(i),
             Node {
@@ -87,7 +87,7 @@ pub fn setup(mut commands: Commands, game: Res<Match>) {
 
 /// Reserve the right command panel so clicks cannot pass through to the ground.
 pub fn over_panel(cursor: Vec2, width: f32) -> bool {
-    cursor.x >= width - 248. && cursor.y <= 590.
+    cursor.x >= width - 248. && cursor.y <= 610.
 }
 
 /// Button identities are independent of their localized presentation.
@@ -143,7 +143,7 @@ impl Item {
 
 /// Page selection affects the visible buttons. Number keys always refer to
 /// the same product, including when a different page is open.
-const PRODUCTS: [(KeyCode, Product); 8] = [
+const PRODUCTS: [(KeyCode, Product); 9] = [
     (KeyCode::Digit1, Product::Converter),
     (KeyCode::Digit2, Product::Factory),
     (KeyCode::Digit3, Product::Scout),
@@ -152,6 +152,7 @@ const PRODUCTS: [(KeyCode, Product); 8] = [
     (KeyCode::Digit6, Product::Depot),
     (KeyCode::Digit7, Product::Reaper),
     (KeyCode::Digit8, Product::SysTech),
+    (KeyCode::Digit9, Product::Glider),
 ];
 
 /// Process the chosen row before world input. Freeze simulation and interpolation together.
@@ -314,7 +315,7 @@ fn dispatch(action: Intent, game: &mut Match, controls: &mut Controls, clock: &m
             controls.advanced = !controls.advanced;
             controls.placing = None;
             game.feedback = if controls.advanced {
-                "5 speeds up units. 6 repairs."
+                "5 speed / 6 repair / 9 air"
             } else {
                 "Basic production"
             }

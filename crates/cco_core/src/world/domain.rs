@@ -73,13 +73,15 @@ impl Health {
 }
 
 /// Mobile roles only. Baseline scenarios start with scouts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UnitKind {
     #[default]
     Scout,
     Striker,
     Reaper,
     SysTech,
+    Glider,
 }
 
 /// A unit order can never occupy a building site.
@@ -99,6 +101,7 @@ impl From<UnitKind> for Product {
             UnitKind::Striker => Self::Striker,
             UnitKind::Reaper => Self::Reaper,
             UnitKind::SysTech => Self::SysTech,
+            UnitKind::Glider => Self::Glider,
         }
     }
 }
@@ -129,6 +132,7 @@ impl Product {
             Self::Striker => Mobile(UnitKind::Striker),
             Self::Reaper => Mobile(UnitKind::Reaper),
             Self::SysTech => Mobile(UnitKind::SysTech),
+            Self::Glider => Mobile(UnitKind::Glider),
             Self::Converter => Structure(BuildingKind::Converter),
             Self::Factory => Structure(BuildingKind::Factory),
             Self::Turbine => Structure(BuildingKind::Turbine),

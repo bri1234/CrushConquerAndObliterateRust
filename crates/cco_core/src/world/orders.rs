@@ -9,6 +9,10 @@ const RETRIES: u8 = 12;
 impl Unit {
     /// Replacement and halt both discard any pending destinations.
     pub(super) fn redirect(&mut self, goal: Option<Tile>, march: bool) {
+        self.boarding = None;
+        if let Some(flight) = &mut self.flight {
+            flight.cancel_unload();
+        }
         self.pending.clear();
         self.goal = goal;
         self.retries = march.then_some(RETRIES);
@@ -19,6 +23,10 @@ impl Unit {
         if self.goal.is_none() {
             self.redirect(Some(to), true);
         } else if self.pending.len() < MAX_WAYPOINTS - 1 {
+            self.boarding = None;
+            if let Some(flight) = &mut self.flight {
+                flight.cancel_unload();
+            }
             self.pending.push_back(to);
         } else {
             return false;
@@ -26,9 +34,24 @@ impl Unit {
         true
     }
 
+    /// Apply identical blocked-step budgets to air and ground routes.
+    pub(super) fn finish_step(&mut self, start: Tile, next: Tile, goal: Tile) {
+        if next == start
+            && next != goal
+            && let Some(left) = &mut self.retries
+            && *left > 0
+        {
+            *left -= 1;
+            return;
+        }
+        if next == goal || next == start {
+            self.next_leg();
+        }
+    }
+
     /// Complete a leg or skip it after all blocked retries. A following leg
     /// starts on the next tick with a fresh budget.
-    pub(super) fn next_leg(&mut self) {
+    fn next_leg(&mut self) {
         self.goal = self.pending.pop_front();
         self.retries = self.goal.map(|_| RETRIES);
     }

@@ -121,14 +121,43 @@ impl World {
         }
         let mut taken = blocked;
         let mut members = Vec::with_capacity(ids.len().min(self.units.len()));
+        let mut flyers = Vec::new();
         let mut selected = ids.to_vec();
         selected.sort_unstable();
         for c in self.contacts(player) {
             if c.owner == player && selected.binary_search(&c.id).is_ok() {
-                members.push(c);
-            } else {
+                if c.kind == crate::UnitKind::Glider {
+                    flyers.push(c);
+                } else {
+                    members.push(c);
+                }
+            } else if !c.airborne {
                 taken[c.at.index()] = true;
             }
+        }
+        // Aircraft can reach a landing site across disconnected terrain.
+        // Ground slots retain priority in a mixed selection.
+        if !flyers.is_empty() {
+            let mut slots = if members.is_empty() {
+                vec![]
+            } else {
+                let ground: Vec<_> = members.iter().map(|u| u.id).collect();
+                self.formation(player, &ground, center, shape)
+            };
+            for &(_, t) in &slots {
+                taken[t.index()] = true;
+            }
+            for flyer in flyers {
+                if let Some(i) = (0..AREA).filter(|&i| !taken[i]).min_by_key(|&i| {
+                    let at = Tile::from_index(i);
+                    (shape.rank(center, at), flyer.at.distance(at), i)
+                }) {
+                    taken[i] = true;
+                    slots.push((flyer.id, Tile::from_index(i)));
+                }
+            }
+            slots.sort_unstable_by_key(|&(id, _)| id);
+            return slots;
         }
         // The leading units claim the central slots. Break ties by stable ID.
         members.sort_unstable_by_key(|u| (center.distance(u.at), u.id));

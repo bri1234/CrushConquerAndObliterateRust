@@ -3,6 +3,7 @@ mod combat;
 mod economy;
 mod production;
 mod repair;
+pub(crate) mod transport;
 mod victory;
 
 use super::{
@@ -50,6 +51,7 @@ pub enum Product {
     Depot,
     Reaper,
     SysTech,
+    Glider,
 }
 
 impl Product {
@@ -63,7 +65,7 @@ impl Product {
 
     /// The advanced page is shared by Series 9 and its temporary stand-ins.
     pub fn advanced(self) -> bool {
-        self.needs_site() || matches!(self, Self::Reaper | Self::SysTech)
+        self.needs_site() || matches!(self, Self::Reaper | Self::SysTech | Self::Glider)
     }
 
     /// Unmodified Series 9 price for legacy callers.
@@ -84,6 +86,8 @@ pub enum Action {
     Place(Product, Tile),
     Cancel,
     Assault,
+    Board { unit: u32, carrier: u32 },
+    Unload { carrier: u32 },
 }
 
 /// Recorded result after simultaneous damage, or at the time limit.
@@ -285,7 +289,8 @@ impl World {
         for owner in [PlayerId::Blue, PlayerId::Red] {
             frame.production(owner, events);
         }
-        frame.field.advance(frame.units, &frame.battle.reserved());
+        let reserved = frame.battle.reserved();
+        frame.move_and_transfer(&reserved, events);
         if completed_ticks.is_multiple_of(5) {
             frame.combat(events);
             frame.service_units();
@@ -315,6 +320,8 @@ mod tests {
             goal: None,
             retries: None,
             pending: Default::default(),
+            flight: None,
+            boarding: None,
             health: Health(5),
         });
         world.battle_view().unwrap().service_units();

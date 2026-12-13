@@ -26,6 +26,19 @@ pub fn show(
     let mut tone = None;
     for event in std::mem::take(&mut game.events) {
         match event {
+            Event::Boarded(p, _, carrier) if p == me => {
+                let used = game
+                    .replay
+                    .world()
+                    .flight(me, carrier)
+                    .map_or(0, |f| f.used());
+                game.feedback = format!("Boarded {used}/{} places", cco_core::GLIDER_CAPACITY);
+                tone = Some(520.);
+            }
+            Event::Unloaded(p, _, _, _) if p == me => {
+                game.feedback = "Passenger deployed".into();
+                tone = Some(680.);
+            }
             Event::Ordered(p, item) if p == me => {
                 game.feedback = format!("{} queued", faction.product(item).name);
                 tone = Some(480.);
