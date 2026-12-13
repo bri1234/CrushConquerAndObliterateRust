@@ -6,6 +6,19 @@ and [map format and navigation rules](docs/navigation.md).
 
 ![Blue base with converter, tanker and factory](docs/basin.png)
 
+## Two-player multiplayer
+
+Start the host and guest in separate terminals, then press Enter in both
+windows. The host plays blue and the guest plays red.
+
+~~~powershell
+cargo run --locked -- --host 127.0.0.1:47690
+cargo run --locked -- --join 127.0.0.1:47690
+~~~
+
+See [multiplayer and replay verification](docs/multiplayer.md) for trusted LAN
+play, custom maps, automatic recordings and the latency check.
+
 ## AI and map editor
 
 Press B in setup to cycle through Script, Neon, Argon, Helium and Xenon.
@@ -18,7 +31,7 @@ cargo run --release --locked -p cco_headless -- --tournament 42 1 normal
 cargo run --locked -- fixtures/duel.json
 ~~~
 
-## Run
+## Run a local skirmish
 
 Install stable Rust with Cargo and a native linker. The project was tested with
 Rust 1.100.1 MSVC and Bevy 0.20.1. Run these commands from the workspace root.
@@ -43,7 +56,7 @@ river with Q and protect your headquarters against the red waves.
 | 3 / 4 | Produce scout / striker |
 | X | Cancel the newest order with a full refund |
 | Q | Order all combat units toward the enemy HQ |
-| Space | Pause or resume |
+| Space | Pause or resume offline |
 | M | Toggle synthesized sound in setup or pause |
 | Enter on results | Return to setup for a new game |
 | Click or drag with the left mouse button | Select a unit or group |

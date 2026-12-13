@@ -4,7 +4,7 @@ use cco_ai::{BOTS, LEVELS, Profile, league};
 use cco_core::{Map, Replay};
 use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
 
-const USAGE: &str = "--map FILE | --inspect RECORDING [TICK] | --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
+const USAGE: &str = "--net-check NEW_DIR [DELAY_MS] | --map FILE | --inspect RECORDING [TICK] | --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
 
 /// Load a profile from a bot name or an explicitly provided trained JSON file.
 fn profile(arg: &str) -> Result<Profile, Box<dyn Error>> {
@@ -44,6 +44,13 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
             .ok_or("expected minimal, low, normal, high or extreme")
     };
     match mode.to_str() {
+        Some("--net-check") if (1..=2).contains(&args.len()) => {
+            let millis = args.get(1).map(|s| s.parse()).transpose()?.unwrap_or(5u64);
+            cco_network::check::loopback(
+                Path::new(args[0]),
+                std::time::Duration::from_millis(millis),
+            )?;
+        }
         Some("--map") if args.len() == 1 => {
             let mut r = Replay::battlefield(map(0)?, 9)?;
             let w = r.world();

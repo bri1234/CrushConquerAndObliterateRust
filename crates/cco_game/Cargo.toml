@@ -8,3 +8,4 @@ license.workspace = true
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "audio"] }
 cco_core = { path = "../cco_core" }
 cco_ai = { path = "../cco_ai" }
+cco_network = { path = "../cco_network" }

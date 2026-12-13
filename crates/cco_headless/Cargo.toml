@@ -8,3 +8,4 @@ license.workspace = true
 cco_core = { path = "../cco_core" }
 cco_ai = { path = "../cco_ai" }
 serde_json = "1"
+cco_network = { path = "../cco_network" }

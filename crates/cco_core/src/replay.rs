@@ -3,6 +3,13 @@ use crate::{Command, Event, Scenario, World};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+/// Version two binds network recordings and checkpoints to the simulation rules.
+pub const REPLAY_VERSION: u8 = 2;
+/// Current network checkpoint schema.
+pub const SNAPSHOT_VERSION: u8 = 2;
+/// Increment for incompatible simulation changes, even when JSON is unchanged.
+pub const RULESET_VERSION: u32 = 1;
+
 /// Invalid external data is reported before advancing a match.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -22,6 +29,8 @@ pub enum Error {
 #[serde(deny_unknown_fields)]
 struct Input {
     version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ruleset: Option<u32>,
     seed: u64,
     scenario: Scenario,
     ticks: u32,
@@ -37,6 +46,8 @@ struct Input {
 #[serde(deny_unknown_fields)]
 struct Checkpoint<T> {
     version: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ruleset: Option<u32>,
     input: [u8; 32],
     checksum: [u8; 32],
     world: T,
@@ -54,11 +65,20 @@ fn digest(value: &impl Serialize) -> [u8; 32] {
 }
 
 impl Replay {
-    /// Parse a version-one recording. Reject duplicate keys regardless of arrival order.
+    /// Read legacy Rust v1 or ruleset-bound v2 input. Reject duplicate keys regardless of arrival order.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         let mut input: Input = serde_json::from_slice(bytes)?;
-        if input.version != 1 {
+        if !matches!(
+            (input.version, input.ruleset),
+            (1, None) | (REPLAY_VERSION, Some(RULESET_VERSION))
+        ) {
             return Err(Error::Schedule("unsupported version"));
+        }
+        if input.ruleset.is_some()
+            && (input.scenario != Scenario::Duel
+                || input.levels != Some([crate::Difficulty::Normal; 2]))
+        {
+            return Err(Error::Schedule("invalid multiplayer settings"));
         }
         if !(1..=1_000_000).contains(&input.ticks) {
             return Err(Error::Schedule("invalid duration"));
@@ -116,6 +136,7 @@ impl Replay {
         world.populate(map.clone());
         let input = Input {
             version: 1,
+            ruleset: None,
             seed,
             scenario: Scenario::Navigation,
             ticks: 1_000_000,
@@ -136,6 +157,7 @@ impl Replay {
             world,
             input: Input {
                 version: 1,
+                ruleset: None,
                 seed,
                 scenario: Scenario::Duel,
                 ticks: 1800,
@@ -144,6 +166,14 @@ impl Replay {
                 levels: Some(levels),
             },
         })
+    }
+
+    /// Initialize two human seats with equal production rules and explicit format versions.
+    pub fn multiplayer(map: crate::Map, seed: u64) -> Result<Self, Error> {
+        let mut game = Self::duel(map, seed, [crate::Difficulty::Normal; 2])?;
+        game.input.version = REPLAY_VERSION;
+        game.input.ruleset = Some(RULESET_VERSION);
+        Ok(game)
     }
 
     /// Submit an external command without enabling red orders in scripted matches.
@@ -156,6 +186,10 @@ impl Replay {
     /// Start a manual session from the recording's initial battlefield.
     pub fn into_live(mut self) -> Self {
         if let Some(levels) = self.input.levels {
+            if self.input.ruleset.is_some() {
+                return Self::multiplayer(self.input.map.unwrap(), self.input.seed)
+                    .expect("validated network match");
+            }
             return Self::duel(self.input.map.unwrap(), self.input.seed, levels)
                 .expect("previously validated duel");
         }
@@ -282,12 +316,23 @@ impl Replay {
         u64::from_le_bytes(bytes[..8].try_into().expect("SHA-256 contains 32 bytes"))
     }
 
+    /// Keep Rust v1 checkpoints readable with their original checksum.
+    fn snapshot_version(&self) -> u8 {
+        if self.input.ruleset.is_some() {
+            SNAPSHOT_VERSION
+        } else {
+            1
+        }
+    }
+
     /// Serialize the current boundary including active movement destinations.
     pub fn snapshot(&self) -> Vec<u8> {
         let input = digest(&self.input);
-        let checksum = digest(&(self.input.version, input, &self.world));
+        let version = self.snapshot_version();
+        let checksum = digest(&(version, input, &self.world));
         serde_json::to_vec(&Checkpoint {
-            version: self.input.version,
+            version,
+            ruleset: self.input.ruleset,
             input,
             checksum,
             world: &self.world,
@@ -298,7 +343,8 @@ impl Replay {
     /// Replace the current state only after all checkpoint checks succeed.
     pub fn restore(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let saved: Checkpoint<World> = serde_json::from_slice(bytes)?;
-        if saved.version != self.input.version
+        if saved.ruleset != self.input.ruleset
+            || saved.version != self.snapshot_version()
             || saved.input != digest(&self.input)
             || saved.checksum != digest(&(saved.version, saved.input, &saved.world))
             || saved.world.seed != self.input.seed

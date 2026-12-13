@@ -4,6 +4,7 @@ mod controls;
 mod editor;
 mod effects;
 mod field;
+mod online;
 mod view;
 use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
 use cco_core::{Contact, Event, Fog, Product, Replay, Tile};
@@ -13,7 +14,29 @@ use command::Phase;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let mut opponent = command::Opponent::default();
+    let mut network = None;
     let (replay, playback) = match args.next() {
+        Some(flag) if flag == "--host" || flag == "--join" => {
+            let role = if flag == "--host" {
+                cco_network::Role::Host
+            } else {
+                cco_network::Role::Guest
+            };
+            let address = args
+                .next()
+                .and_then(|s| s.to_str()?.parse().ok())
+                .ok_or("expected IP:PORT [MAP]")?;
+            let map = match args.next() {
+                Some(path) => cco_core::Map::parse(&std::fs::read(path)?)?,
+                None => cco_core::Map::basin(),
+            };
+            for p in 0..=1 {
+                cco_ai::Analysis::scan(&map, p)?;
+            }
+            let (link, game) = online::Online::open(role, address, map)?;
+            network = Some(link);
+            (game, false)
+        }
         Some(flag) if flag == "--editor" => {
             let path = args.next().unwrap_or_else(|| "basin-edit.json".into());
             if args.next().is_some() {
@@ -69,6 +92,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let skirmish = replay.world().skirmish().is_some();
     let mut app = App::new();
+    let mut controls = controls::Controls::new(skirmish);
+    if let Some(link) = &network {
+        if link.session.player() == 1 {
+            controls.center.x = 5.;
+        }
+        app.insert_resource(bevy::winit::WinitSettings::continuous());
+        if link.smoke {
+            app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(200),
+            ));
+        }
+    }
     app.insert_resource(ClearColor(Color::srgb(0.026, 0.043, 0.065)));
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(Window {
@@ -77,9 +112,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         ..default()
     }))
-    .insert_resource(Time::<Fixed>::from_hz(5.))
+    .insert_resource(Time::<Fixed>::from_hz(cco_network::TICK_HZ.into()))
     .insert_resource(Match {
         opponent,
+        network,
         phase: if skirmish && !playback {
             Phase::Setup
         } else {
@@ -92,12 +128,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         playback,
         previous: vec![],
     })
-    .insert_resource(controls::Controls::new(skirmish))
+    .insert_resource(controls)
     .add_systems(Startup, (setup, view::setup, field::hud, command::setup))
     .add_systems(FixedUpdate, simulate)
     .add_systems(
         Update,
         (
+            online::poll,
             command::panel,
             sync,
             controls::input,
@@ -120,6 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// Simulation and a single presentation sample for interpolation.
 #[derive(Resource)]
 struct Match {
+    network: Option<online::Online>,
     opponent: command::Opponent,
     replay: Replay,
     playback: bool,
@@ -135,16 +173,28 @@ fn simulate(mut game: ResMut<Match>) {
     if game.phase != Phase::Running || game.replay.finished() {
         return;
     }
+    let me = game.player();
     let Match {
-        opponent, replay, ..
+        opponent,
+        replay,
+        network,
+        ..
     } = &mut *game;
-    if let Some(brain) = &mut opponent.brain {
-        brain.think(replay);
-    }
-    game.previous = game.replay.world().contacts(0).collect();
-    let Some(events) = game.replay.step() else {
+    let previous = replay.world().contacts(me).collect();
+    let events = if let Some(link) = network {
+        link.step(replay)
+    } else {
+        if let Some(brain) = &mut opponent.brain {
+            brain.think(replay);
+        }
+        replay.step()
+    };
+    let Some(events) = events else {
+        // A stalled fixed step must not interpolate the previous move twice.
+        game.previous.clear();
         return;
     };
+    game.previous = previous;
     if game.playback {
         println!(
             "{} {:016x} {:?}",
@@ -154,11 +204,12 @@ fn simulate(mut game: ResMut<Match>) {
         );
     }
     game.events.extend(events);
-    if game
-        .replay
-        .world()
-        .skirmish()
-        .is_some_and(|s| s.result.is_some())
+    if game.network.is_none()
+        && game
+            .replay
+            .world()
+            .skirmish()
+            .is_some_and(|s| s.result.is_some())
     {
         game.phase = Phase::Results;
     }
@@ -250,7 +301,7 @@ fn sync(
             ))
             .observe(configure);
     };
-    for unit in world.contacts(0) {
+    for unit in world.contacts(game.player()) {
         let to = field::position(unit.at);
         let from = game
             .previous
@@ -280,7 +331,7 @@ fn sync(
     for base in world.map().unwrap().bases() {
         let half = base.size / 2;
         let t = Tile(base.at.0 + half, base.at.1 + half);
-        if world.fog(0, t) == Fog::Visible
+        if world.fog(game.player(), t) == Fog::Visible
             && battle.is_none_or(|b| b.sides[base.owner as usize].hq > 0)
         {
             let center =
@@ -304,7 +355,7 @@ fn sync(
                 (Product::Factory, side.factory, "mikroboterfabrik"),
             ] {
                 let t = item.pad(p).unwrap();
-                if built && world.fog(0, t) == Fog::Visible {
+                if built && world.fog(game.player(), t) == Fog::Visible {
                     draw(
                         Actor::Site(p, item),
                         p,
@@ -317,7 +368,7 @@ fn sync(
                 }
             }
             if let Some(t) = side.tanker(p)
-                && world.fog(0, t) == Fog::Visible
+                && world.fog(game.player(), t) == Fog::Visible
             {
                 draw(
                     Actor::Tanker(p),
@@ -405,6 +456,7 @@ mod tests {
                     opponent: Default::default(),
                     replay: Replay::parse(recording).unwrap(),
                     previous: vec![],
+                    network: None,
                     playback: false,
                     phase: Phase::Running,
                     feedback: String::new(),

@@ -93,6 +93,27 @@ pub fn capture(
     mut milestones: Local<(bool, u32)>,
 ) {
     *frames += 1;
+    if let Some(link) = &game.network {
+        if keys.just_pressed(KeyCode::F12)
+            || (link.smoke && game.replay.world().tick() >= 85 && !milestones.0)
+        {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(format!(
+                    "target/{:?}.png",
+                    link.session.report().role
+                )));
+            milestones.0 = true;
+        }
+        if link.smoke && link.archive.is_some() {
+            exit.write(if link.session.report().complete {
+                AppExit::Success
+            } else {
+                AppExit::error()
+            });
+        }
+        return;
+    }
     let smoke = std::env::var_os("CCO_SMOKE").is_some();
     if keys.just_pressed(KeyCode::F12) || (smoke && *frames == 150) {
         commands

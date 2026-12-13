@@ -76,7 +76,8 @@ pub fn input(
         .retain(|id| game.replay.world().health(*id).is_some());
     let (cam, transform) = *camera;
     let mut points = vec![];
-    for unit in game.replay.world().contacts(0).filter(|u| u.owner == 0) {
+    let me = game.player();
+    for unit in game.replay.world().contacts(me).filter(|u| u.owner == me) {
         let Some((_, visual)) = models
             .iter()
             .find(|(a, _)| matches!(a,Actor::Scout(id) if *id==unit.id))
@@ -105,10 +106,14 @@ pub fn input(
     if keys.just_pressed(KeyCode::F9)
         && let Some(data) = game.replay.completed_recording()
     {
-        match std::fs::write("target/last-match.json", data) {
+        let path = game.network.as_ref().map_or_else(
+            || "target/last-match.json".to_string(),
+            |n| format!("target/last-{:?}.json", n.session.report().role),
+        );
+        match std::fs::write(&path, data) {
             Ok(()) => {
                 game.feedback = "Replay saved".into();
-                info!("Saved target/last-match.json");
+                info!("Saved {path}");
             }
             Err(err) => {
                 game.feedback = "Replay save failed".into();
@@ -179,7 +184,21 @@ pub fn input(
         && !state.selected.is_empty()
         && let Some(t) = radar.or(ground)
     {
-        game.replay.move_group(&state.selected, t);
+        if let Some(link) = &mut game.network {
+            let mut ids = state.selected.clone();
+            ids.sort_unstable();
+            ids.dedup();
+            let orders: Vec<_> = ids
+                .into_iter()
+                .map(|unit| cco_network::Intent::Move { unit, to: t })
+                .collect();
+            if !link.session.queue(&orders) {
+                game.feedback = "Order batch full".into();
+                return;
+            }
+        } else {
+            game.replay.move_group(&state.selected, t);
+        }
         game.feedback = format!("Moving to {}, {}", t.0, t.1);
         state.destination = Some(t);
     }

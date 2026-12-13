@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M5 verified for the current Basin rules. See the [AI and training notes](docs/ai.md) for scope and remaining differences, and the [editor guide](docs/editor.md). M6 is next.
+**Status** — M6 verified with two local TCP clients and deterministic replay. See the [multiplayer guide](docs/multiplayer.md), [AI and training notes](docs/ai.md) and [editor guide](docs/editor.md). M7 is next.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -161,6 +161,11 @@ the graphical client and the headless runner.
 **Exit criteria** — Two clients complete a match under simulated latency with
 matching periodic state hashes. A replay reproduces the result. Incompatible
 content is rejected before the match starts and an injected divergence is detected.
+
+**Verification** — [M6 checks](docs/multiplayer.md#reproduce-the-checks) cover
+two graphical clients, a delayed headless match, replay and checkpoint recovery,
+incompatible peers and an injected divergence. Recording remains in `cco_core`
+so the simulation and transport use the same validated input stream.
 
 ### M7 — Profile, package and verify the standalone release
 

@@ -87,6 +87,7 @@ pub fn over_panel(cursor: Vec2, width: f32) -> bool {
 /// Button identities are independent of their localized presentation.
 #[derive(Clone, Copy)]
 enum Intent {
+    Ready,
     Start,
     Bot,
     Level,
@@ -133,7 +134,9 @@ impl Item {
 fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
     let w = game.replay.world();
     let b = w.skirmish().unwrap();
-    let [us, them] = &b.sides;
+    let me = game.player();
+    let us = &b.sides[me as usize];
+    let team = if me == 0 { "BLUE" } else { "RED" };
     let cyan = Color::srgb(0.28, 0.9, 0.98);
     let muted = Color::srgb(0.69, 0.78, 0.83);
     let gold = Color::srgb(1., 0.78, 0.35);
@@ -146,6 +149,53 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
         KeyCode::KeyM,
         Intent::Sound,
     );
+    if let Some(link) = &game.network
+        && game.phase == Phase::Setup
+    {
+        use cco_network::State;
+        let session = &link.session;
+        let mut lobby = vec![
+            Item::label(
+                format!("SERIES 9    /    NETWORK    /    {team}"),
+                14.,
+                38.,
+                cyan,
+            ),
+            Item::label(
+                format!("{:?}    {}", session.report().role, session.address()),
+                15.,
+                40.,
+                Color::WHITE,
+            ),
+        ];
+        if let Some(message) = &session.report().error {
+            lobby.push(Item::label("Match stopped", 26., 48., gold));
+            lobby.push(Item::label(message, 14., 64., Color::WHITE));
+            lobby.push(Item::label(
+                link.archive.as_deref().unwrap_or_default(),
+                14.,
+                34.,
+                muted,
+            ));
+            lobby.push(Item::label("Close the window to exit.", 14., 34., muted));
+            return lobby;
+        }
+        let status = match session.state() {
+            State::Listening => "Waiting for guest",
+            State::Negotiating => "Checking game and map",
+            _ if session.peer_ready() => "Opponent ready",
+            _ => "Waiting for opponent to confirm",
+        };
+        lobby.push(Item::label(status, 21., 50., gold));
+        lobby.push(Item::label("Build a converter, then a factory. Train robots\nand destroy the enemy headquarters.\nThe match begins when both players are ready.",14.,78.,muted));
+        lobby.push(if session.local_ready() {
+            Item::label("You are ready", 15., 34., cyan)
+        } else {
+            Item::button("[Enter]   Ready", KeyCode::Enter, Intent::Ready)
+        });
+        lobby.push(sound);
+        return lobby;
+    }
     match game.phase {
         Phase::Setup => vec![
             Item::label("SERIES 9    /    MIRROR MATCH", 14., 38., cyan),
@@ -200,14 +250,15 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             sound,
         ],
         Phase::Results => {
+            let [blue, red] = &b.sides;
             let title = match b.result {
-                Some(Outcome::Winner(0)) => "Victory",
+                Some(Outcome::Winner(p)) if p == me => "Victory",
                 Some(Outcome::Winner(_)) => "Defeat",
                 _ => "Draw",
             };
             vec![
                 Item::label(
-                    format!("BASIN    /    FINAL TICK {}", w.tick()),
+                    format!("{team}    /    FINAL TICK {}", w.tick()),
                     14.,
                     42.,
                     cyan,
@@ -217,14 +268,16 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 Item::label(
                     format!(
                         "HQ integrity   {:>4}     {:>4}\nCredits        {:>4}     {:>4}\nOil delivered  {:>4}     {:>4}",
-                        us.hq, them.hq, us.credits, them.credits, us.delivered, them.delivered
+                        blue.hq, red.hq, blue.credits, red.credits, blue.delivered, red.delivered
                     ),
                     15.,
                     80.,
                     muted,
                 ),
                 Item::label(
-                    if game.feedback.starts_with("Replay ") {
+                    if let Some(link) = &game.network {
+                        link.archive.as_deref().unwrap_or_default()
+                    } else if game.feedback.starts_with("Replay ") {
                         game.feedback.as_str()
                     } else {
                         "F9 saves this match to target/last-match.json"
@@ -233,12 +286,16 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                     34.,
                     muted,
                 ),
-                Item::button("[Enter]   New skirmish", KeyCode::Enter, Intent::Restart),
+                if game.network.is_some() {
+                    Item::label("Match verified. Close the window to exit.", 14., 34., cyan)
+                } else {
+                    Item::button("[Enter]   New skirmish", KeyCode::Enter, Intent::Restart)
+                },
             ]
         }
         Phase::Running => {
             let mut list = vec![
-                Item::label(format!("BLUE   /   HQ  {} / 150", us.hq), 14., 30., cyan),
+                Item::label(format!("{team}   /   HQ  {} / 150", us.hq), 14., 30., cyan),
                 Item::label(format!("{} credits", us.credits), 23., 38., gold),
                 Item::label(
                     format!("Oil +{}    Cargo {}", us.delivered, us.cargo),
@@ -278,7 +335,11 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                     Intent::Order(Action::Cancel),
                 ));
                 list.push(Item::button(
-                    "[Q] Assault red HQ",
+                    if me == 0 {
+                        "[Q] Assault red HQ"
+                    } else {
+                        "[Q] Assault blue HQ"
+                    },
                     KeyCode::KeyQ,
                     Intent::Order(Action::Assault),
                 ));
@@ -320,7 +381,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             ));
             list.push(Item::label(
                 if game.feedback.is_empty() {
-                    "Select a blue unit".to_string()
+                    "Select a friendly unit".to_string()
                 } else {
                     game.feedback.clone()
                 },
@@ -328,7 +389,11 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 38.,
                 gold,
             ));
-            list.push(Item::button("[Space] Pause", KeyCode::Space, Intent::Pause));
+            if game.network.is_none() {
+                list.push(Item::button("[Space] Pause", KeyCode::Space, Intent::Pause));
+            } else {
+                list.push(sound);
+            }
             list
         }
     }
@@ -411,6 +476,11 @@ pub fn panel(
         mouse.clear_just_pressed(MouseButton::Left);
     }
     match action {
+        Some(Intent::Ready) => {
+            if let Some(link) = &mut game.network {
+                link.session.ready();
+            }
+        }
         Some(Intent::Bot) => game.opponent.cycle(),
         Some(Intent::Level) => {
             if game.opponent.strategy.is_none() {
@@ -452,7 +522,7 @@ pub fn panel(
             *controls = Controls::new(true);
         }
         Some(Intent::Order(order)) => {
-            let side = &game.replay.world().skirmish().unwrap().sides[0];
+            let side = &game.replay.world().skirmish().unwrap().sides[game.player() as usize];
             let reason = match order {
                 Action::Purchase(item) => side.blocked(item),
                 Action::Cancel if side.queue.is_empty() => Some("Queue is empty"),
@@ -461,7 +531,14 @@ pub fn panel(
             if let Some(reason) = reason {
                 game.feedback = reason.into();
             } else {
-                game.replay.command(order);
+                if let Some(link) = &mut game.network {
+                    if !link.session.queue(&[cco_network::Intent::Action(order)]) {
+                        game.feedback = "Order batch full".into();
+                        return;
+                    }
+                } else {
+                    game.replay.command(order);
+                }
                 if order == Action::Assault {
                     game.feedback = "Assault ordered".into();
                 }
@@ -487,14 +564,13 @@ mod tests {
             .reset_all();
     }
 
-    #[test]
-    fn menu_to_victory_and_new_match() {
+    /// Drive the same UI systems as the graphical executable without a renderer.
+    fn client(replay: Replay, network: Option<crate::online::Online>) -> App {
         let mut app = App::new();
         app.insert_resource(Match {
             opponent: Default::default(),
-            replay: Replay::parse(include_bytes!("../../../fixtures/basin.json"))
-                .unwrap()
-                .into_live(),
+            replay,
+            network,
             playback: false,
             previous: vec![],
             phase: Phase::Setup,
@@ -507,10 +583,77 @@ mod tests {
         .init_resource::<ButtonInput<MouseButton>>()
         .init_resource::<Controls>()
         .add_systems(Startup, setup)
-        .add_systems(Update, panel)
+        .add_systems(Update, (crate::online::poll, panel).chain())
         .add_systems(FixedUpdate, simulate);
         app.world_mut().spawn(Window::default());
         app.update();
+        app
+    }
+
+    #[test]
+    fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
+        use cco_network::{Role, Session};
+        use std::time::{Duration, Instant};
+        let (host, blue) = Session::open(
+            Role::Host,
+            "127.0.0.1:0".parse().unwrap(),
+            cco_core::Map::basin(),
+            9,
+        )
+        .unwrap();
+        let (guest, red) =
+            Session::open(Role::Guest, host.address(), cco_core::Map::basin(), 9).unwrap();
+        let link = |session| {
+            Some(crate::online::Online {
+                session,
+                smoke: false,
+                archive: None,
+            })
+        };
+        let mut a = client(blue, link(host));
+        let mut b = client(red, link(guest));
+        press(&mut a, KeyCode::Enter);
+        press(&mut b, KeyCode::KeyH);
+        assert!(b.world().resource::<Match>().phase == Phase::Setup);
+        press(&mut b, KeyCode::Enter);
+        let start = Instant::now();
+        let mut submitted = false;
+        loop {
+            for app in [&mut a, &mut b] {
+                app.update();
+                app.world_mut().run_schedule(FixedUpdate);
+            }
+            if !submitted && b.world().resource::<Match>().phase == Phase::Running {
+                press(&mut b, KeyCode::Space);
+                assert!(b.world().resource::<Match>().phase == Phase::Running);
+                press(&mut b, KeyCode::Digit1);
+                submitted = true;
+            }
+            if [&a, &b]
+                .iter()
+                .all(|app| app.world().resource::<Match>().replay.world().tick() >= 4)
+            {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        for app in [a, b] {
+            let game = app.world().resource::<Match>();
+            let [blue, red] = &game.replay.world().skirmish().unwrap().sides;
+            assert_eq!(blue.credits, 240);
+            assert_eq!(red.credits, 240 - Product::Converter.cost());
+        }
+    }
+
+    #[test]
+    fn menu_to_victory_and_new_match() {
+        let mut app = client(
+            Replay::parse(include_bytes!("../../../fixtures/basin.json"))
+                .unwrap()
+                .into_live(),
+            None,
+        );
         app.world_mut().run_schedule(FixedUpdate);
         assert_eq!(app.world().resource::<Match>().replay.world().tick(), 0);
         press(&mut app, KeyCode::Enter);

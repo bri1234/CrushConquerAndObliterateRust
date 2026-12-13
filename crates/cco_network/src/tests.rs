@@ -1,0 +1,247 @@
+//! Protocol regression tests using real, independent loopback sockets.
+use super::*;
+use cco_core::{Brush, Product, Terrain};
+
+struct Pair {
+    host: Session,
+    blue: Replay,
+    guest: Session,
+    red: Replay,
+}
+
+impl Pair {
+    fn new(map: Map) -> Self {
+        let (host, blue) =
+            Session::open(Role::Host, "127.0.0.1:0".parse().unwrap(), Map::basin(), 9).unwrap();
+        let (guest, red) = Session::open(Role::Guest, host.address(), map, 9).unwrap();
+        Self {
+            host,
+            blue,
+            guest,
+            red,
+        }
+    }
+
+    fn until(&mut self, done: impl Fn(&Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(
+                start.elapsed() < Duration::from_secs(5),
+                "{:?} {:?}",
+                self.host.report,
+                self.guest.report
+            );
+            self.host.poll(&self.blue);
+            self.guest.poll(&self.red);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn running() -> Self {
+        let mut p = Self::new(Map::basin());
+        p.host.ready();
+        p.guest.ready();
+        p.until(|p| p.host.state == State::Running && p.guest.state == State::Running);
+        p
+    }
+
+    fn advance(&mut self) {
+        let tick = self.blue.world().tick() as usize;
+        self.until(|p| {
+            p.host.report.comparisons.len() > tick && p.guest.report.comparisons.len() > tick
+        });
+        self.host.step(&mut self.blue).unwrap();
+        self.guest.step(&mut self.red).unwrap();
+    }
+}
+
+#[test]
+fn start_requires_two_votes_and_every_step_needs_two_batches() {
+    let mut p = Pair::new(Map::basin());
+    p.host.ready();
+    p.until(|p| p.guest.peer_ready());
+    assert_eq!(p.host.state(), State::Lobby);
+    assert!(p.guest.step(&mut p.red).is_none());
+    p.guest.ready();
+    p.advance();
+    p.host.poll(&p.blue);
+    assert!(p.host.step(&mut p.blue).is_none());
+    assert_eq!(p.blue.world().tick(), 1);
+    p.host.progress = Instant::now() - Duration::from_secs(2);
+    assert!(p.host.waiting());
+    p.host.progress = Instant::now() - Duration::from_secs(16);
+    p.host.poll(&p.blue);
+    assert_eq!(p.host.report.error.as_deref(), Some("peer timed out"));
+    p.until(|p| p.guest.state == State::Failed || p.guest.report.comparisons.len() == 2);
+    if p.guest.state == State::Running {
+        p.guest.step(&mut p.red).unwrap();
+        p.until(|p| p.guest.state == State::Failed);
+    }
+    assert!(p.guest.report.error.is_some());
+}
+
+#[test]
+fn incompatible_content_never_starts() {
+    let mut map = Map::basin();
+    map.edit(Tile(7, 3), Brush::Paint(Terrain::Water)).unwrap();
+    for (mut p, problem) in [
+        (Pair::new(map), "map"),
+        (Pair::new(Map::basin()), "protocol"),
+        (Pair::new(Map::basin()), "ruleset"),
+        (Pair::new(Map::basin()), "recording format"),
+    ] {
+        let identity = &mut p.host.report.identity;
+        match problem {
+            "protocol" => identity.protocol += 1,
+            "ruleset" => identity.rules += 1,
+            "recording format" => identity.replay += 1,
+            _ => {}
+        }
+        p.host.ready();
+        p.guest.ready();
+        p.until(|p| p.guest.state() == State::Failed);
+        assert_eq!(
+            p.guest.report.error,
+            Some(format!("incompatible {problem}"))
+        );
+        assert!(p.guest.report.comparisons.is_empty());
+        assert_eq!(p.red.world().tick(), 0);
+    }
+}
+
+#[test]
+fn detect_first_divergent_tick_on_both_seats() {
+    let mut p = Pair::running();
+    p.advance();
+    p.advance();
+    p.blue.issue(0, Action::Purchase(Product::Converter));
+    p.advance();
+    p.until(|p| p.host.state == State::Failed && p.guest.state == State::Failed);
+    for seat in [&p.host, &p.guest] {
+        assert_eq!(seat.report.first_divergence, Some(3));
+        assert_eq!(seat.report.comparisons.len(), 4);
+    }
+    assert!(p.host.step(&mut p.blue).is_none());
+}
+
+#[test]
+fn reject_duplicate_future_and_malformed_batches() {
+    let invalid = Intent::Move {
+        unit: 1,
+        to: Tile(SIDE, 0),
+    };
+    for (tick, orders) in [
+        (0, vec![]),
+        (2, vec![]),
+        (1, vec![invalid.clone()]),
+        (1, vec![Intent::Action(Action::Assault); PER_TICK + 1]),
+    ] {
+        let mut p = Pair::running();
+        p.advance();
+        assert!(!p.guest.queue(std::slice::from_ref(&invalid)));
+        p.guest
+            .wire
+            .as_mut()
+            .unwrap()
+            .send(&Packet::Batch(Frame {
+                tick,
+                orders,
+                hash: p.red.state_hash(),
+                terminal: false,
+            }))
+            .unwrap();
+        p.until(|p| p.host.state == State::Failed);
+        assert!(p.host.report.error.unwrap().starts_with("protocol error"));
+        assert_eq!(p.blue.world().tick(), 1);
+    }
+}
+
+#[test]
+fn wrong_owner_rejected_deterministically_and_checkpoint_version_bound() {
+    let mut p = Pair::running();
+    p.advance();
+    assert!(p.host.queue(&[Intent::Move {
+        unit: 2,
+        to: Tile(8, 11)
+    }]));
+    p.advance();
+    assert_eq!(p.host.report.rejected, 1);
+    assert_eq!(p.guest.report.rejected, 1);
+    let bytes = p.blue.completed_recording().unwrap();
+    assert_eq!(bytes, p.red.completed_recording().unwrap());
+    let mut replay = Replay::parse(&bytes).unwrap();
+    replay.step();
+    let snap = replay.snapshot();
+    let mut restored = Replay::parse(&bytes).unwrap();
+    restored.restore(&snap).unwrap();
+    restored.step();
+    assert_eq!(restored.state_hash(), p.blue.state_hash());
+    for key in ["ruleset", "version"] {
+        let mut bad: serde_json::Value = serde_json::from_slice(&snap).unwrap();
+        bad[key] = 999.into();
+        assert!(
+            restored
+                .restore(&serde_json::to_vec(&bad).unwrap())
+                .is_err()
+        );
+        let mut bad: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        bad[key] = 99.into();
+        assert!(Replay::parse(&serde_json::to_vec(&bad).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn delayed_match_and_replay_agree_at_every_boundary() {
+    let dir = std::env::temp_dir().join(format!(
+        "cco-lockstep-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    check::loopback(&dir, Duration::from_millis(2)).unwrap();
+    for seat in ["host", "guest"] {
+        let seat = dir.join(seat);
+        let recording = std::fs::read(seat.join("match.json")).unwrap();
+        assert_eq!(
+            recording,
+            include_bytes!("../../../fixtures/network.json").as_slice()
+        );
+        let mut game = Replay::parse(&recording).unwrap();
+        while game.step().is_some() {}
+        assert_eq!(game.world().tick(), 180);
+        assert_eq!(game.state_hash(), 0xf606_7bf4_028e_3f17);
+        std::fs::remove_file(seat.join("match.json")).unwrap();
+        std::fs::remove_file(seat.join("sync.json")).unwrap();
+        std::fs::remove_dir(seat).unwrap();
+    }
+    std::fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn fragmented_hello_and_oversized_length_are_bounded() {
+    use std::io::Write;
+    let (mut host, game) =
+        Session::open(Role::Host, "127.0.0.1:0".parse().unwrap(), Map::basin(), 9).unwrap();
+    let mut peer = TcpStream::connect(host.address()).unwrap();
+    let bytes = serde_json::to_vec(&Packet::Hello(host.report.identity.clone())).unwrap();
+    let header = (bytes.len() as u32).to_be_bytes();
+    for part in [&header[..2], &header[2..], &bytes[..1]] {
+        peer.write_all(part).unwrap();
+        host.poll(&game);
+        assert_eq!(host.state, State::Negotiating);
+    }
+    peer.write_all(&bytes[1..]).unwrap();
+    peer.write_all(&u32::MAX.to_be_bytes()).unwrap();
+    let start = Instant::now();
+    while host.state != State::Failed {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        host.poll(&game);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(
+        host.report.error.as_deref(),
+        Some("protocol error: invalid message length")
+    );
+}

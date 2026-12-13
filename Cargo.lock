@@ -2184,6 +2184,7 @@ dependencies = [
  "bevy",
  "cco_ai",
  "cco_core",
+ "cco_network",
 ]
 
 [[package]]
@@ -2192,7 +2193,19 @@ version = "0.1.0"
 dependencies = [
  "cco_ai",
  "cco_core",
+ "cco_network",
  "serde_json",
+]
+
+[[package]]
+name = "cco_network"
+version = "0.1.0"
+dependencies = [
+ "cco_core",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

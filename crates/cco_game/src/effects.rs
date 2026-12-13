@@ -16,38 +16,41 @@ pub fn show(
     mut flashes: Local<Vec<Flash>>,
     mut gizmos: Gizmos,
 ) {
+    let me = game.player();
     let mut tone = None;
     for event in std::mem::take(&mut game.events) {
         match event {
-            Event::Ordered(0, item) => {
+            Event::Ordered(p, item) if p == me => {
                 game.feedback = format!("{item:?} queued");
                 tone = Some(480.);
             }
-            Event::Cancelled(0, item) => {
+            Event::Cancelled(p, item) if p == me => {
                 game.feedback = format!("Refund +{}", item.cost());
                 tone = Some(320.);
             }
-            Event::Ready(0, item, t) => {
+            Event::Ready(p, item, t) if p == me => {
                 game.feedback = format!("{item:?} ready");
                 tone = Some(740.);
                 flashes.push(Flash(t, t, 0.3));
             }
-            Event::Delivered(0, n) => {
+            Event::Delivered(p, n) if p == me => {
                 tone = Some(560.);
                 game.feedback = format!("Delivery +{n}");
             }
             Event::Impact(a, b)
-                if game.replay.world().fog(0, a) == Fog::Visible
-                    && game.replay.world().fog(0, b) == Fog::Visible =>
+                if game.replay.world().fog(me, a) == Fog::Visible
+                    && game.replay.world().fog(me, b) == Fog::Visible =>
             {
                 flashes.push(Flash(a, b, 0.16));
                 tone = Some(126.);
             }
-            Event::Blast(t) if game.replay.world().fog(0, t) == Fog::Visible => {
+            Event::Blast(t) if game.replay.world().fog(me, t) == Fog::Visible => {
                 flashes.push(Flash(t, t, 0.3));
                 tone = Some(83.);
             }
-            Event::Rejected { player: 0, .. } => game.feedback = "Order rejected".into(),
+            Event::Rejected { player, .. } if player == me => {
+                game.feedback = "Order rejected".into()
+            }
             Event::Finished(_) => tone = Some(660.),
             _ => {}
         }
@@ -67,13 +70,16 @@ pub fn show(
     let world = game.replay.world();
     if let Some(b) = world.skirmish() {
         for (item, built) in [
-            (Product::Converter, b.sides[0].converter),
-            (Product::Factory, b.sides[0].factory),
+            (Product::Converter, b.sides[me as usize].converter),
+            (Product::Factory, b.sides[me as usize].factory),
         ] {
             if !built {
-                let t = item.pad(0).unwrap();
+                let t = item.pad(me).unwrap();
                 let center = position(t) + Vec3::new(0.5, 0.05, 0.5);
-                let active = b.sides[0].queue.front().is_some_and(|j| j.product == item);
+                let active = b.sides[me as usize]
+                    .queue
+                    .front()
+                    .is_some_and(|j| j.product == item);
                 gizmos.cube(
                     Transform::from_translation(center).with_scale(Vec3::new(1.95, 0.03, 1.95)),
                     if active {
@@ -84,7 +90,7 @@ pub fn show(
                 );
             }
         }
-        for u in world.contacts(0) {
+        for u in world.contacts(me) {
             let ratio = world.health(u.id).unwrap_or_default() as f32
                 / if b.striker(u.id) { 24. } else { 10. };
             if ratio < 1. {
@@ -100,7 +106,7 @@ pub fn show(
         }
     }
     flashes.retain_mut(|Flash(a, b, left)| {
-        if world.fog(0, *a) != Fog::Visible || world.fog(0, *b) != Fog::Visible {
+        if world.fog(me, *a) != Fog::Visible || world.fog(me, *b) != Fog::Visible {
             return false;
         }
         let color = Color::srgb(1., 0.6, 0.12);

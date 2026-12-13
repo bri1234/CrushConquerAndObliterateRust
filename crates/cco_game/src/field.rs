@@ -96,8 +96,8 @@ pub fn hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
 }
 
 /// Color terrain once from the same explored mask used by both displays.
-fn palette(w: &World, t: Tile) -> [u8; 3] {
-    let fog = w.fog(0, t);
+fn palette(w: &World, t: Tile, me: u8) -> [u8; 3] {
+    let fog = w.fog(me, t);
     if fog == Fog::Unknown {
         return [9, 15, 23];
     }
@@ -115,14 +115,14 @@ fn palette(w: &World, t: Tile) -> [u8; 3] {
 }
 
 /// Draw texture details in tile-local coordinates.
-fn paint(w: &World, img: &mut Image) {
+fn paint(w: &World, img: &mut Image, me: u8) {
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
     for y in 0..SIDE {
         for x in 0..SIDE {
             let t = Tile(x, y);
-            let base = palette(w, t);
+            let base = palette(w, t, me);
             let kind = w.map().unwrap().terrain(t).unwrap();
-            let visible = w.fog(0, t) == Fog::Visible;
+            let visible = w.fog(me, t) == Fog::Visible;
             for j in 0..24usize {
                 for i in 0..24usize {
                     let at = (y as usize * 24 + j) * 576 + x as usize * 24 + i;
@@ -186,15 +186,24 @@ pub fn refresh(
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) {
     let w = game.replay.world();
+    let me = game.player();
     let fog: Vec<_> = (0..SIDE)
-        .flat_map(|y| (0..SIDE).map(move |x| w.fog(0, Tile(x, y))))
+        .flat_map(|y| (0..SIDE).map(move |x| w.fog(me, Tile(x, y))))
         .collect();
     if fog != *last {
-        paint(w, &mut images.get_mut(&ground.0).unwrap());
+        paint(w, &mut images.get_mut(&ground.0).unwrap(), me);
         *last = fog;
     }
     let status = if game.playback {
         format!("REPLAY   /   TICK {}", w.tick())
+    } else if game
+        .network
+        .as_ref()
+        .is_some_and(|link| link.session.waiting())
+    {
+        format!("NETWORK   /   TICK {}    Waiting for opponent...", w.tick())
+    } else if game.network.is_some() {
+        format!("NETWORK   /   TICK {}    WASD  Pan    RMB  Move", w.tick())
     } else if w.skirmish().is_some() {
         format!(
             "THE BASIN   /   {:02}:{:02}    WASD  Pan    RMB  Move",
@@ -211,7 +220,7 @@ pub fn refresh(
         label.0 = status;
     }
     let mut img = images.get_mut(&radar.0).unwrap();
-    draw_radar(w, &controls, &mut img);
+    draw_radar(w, &controls, &mut img, me);
     let (cam, transform) = *camera;
     outline(cam, transform, &mut img);
 }
@@ -248,13 +257,13 @@ fn outline(cam: &Camera, transform: &GlobalTransform, img: &mut Image) {
 }
 
 /// Rebuild the contact layer from current sight without retaining old dots.
-fn draw_radar(w: &World, controls: &Controls, img: &mut Image) {
+fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8) {
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
     for y in 0..SIDE {
         for x in 0..SIDE {
             let t = Tile(x, y);
-            let mut color = palette(w, t);
-            if w.fog(0, t) == Fog::Visible && w.map().unwrap().terrain(t) == Some(Terrain::Oil) {
+            let mut color = palette(w, t, me);
+            if w.fog(me, t) == Fog::Visible && w.map().unwrap().terrain(t) == Some(Terrain::Oil) {
                 color = [255, 190, 49]
             }
             for j in 0..8 {
@@ -277,7 +286,7 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image) {
     for base in w.map().unwrap().bases() {
         let half = base.size / 2;
         let t = Tile(base.at.0 + half, base.at.1 + half);
-        if w.fog(0, t) == Fog::Visible
+        if w.fog(me, t) == Fog::Visible
             && w.skirmish()
                 .is_none_or(|b| b.sides[base.owner as usize].hq > 0)
         {
@@ -305,25 +314,25 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image) {
                 (cco_core::Product::Factory, side.factory),
             ] {
                 let t = product.pad(p).unwrap();
-                if built && w.fog(0, t) == Fog::Visible {
+                if built && w.fog(me, t) == Fog::Visible {
                     dot(t, 3, color);
                 }
             }
             if let Some(t) = side.tanker(p)
-                && w.fog(0, t) == Fog::Visible
+                && w.fog(me, t) == Fog::Visible
             {
                 dot(t, 2, color);
             }
         }
     }
-    for u in w.contacts(0) {
+    for u in w.contacts(me) {
         dot(
             u.at,
             3,
-            if u.owner != 0 {
-                [255, 65, 41]
-            } else if controls.selected.contains(&u.id) {
+            if controls.selected.contains(&u.id) {
                 [111, 255, 90]
+            } else if u.owner != 0 {
+                [255, 65, 41]
             } else {
                 [41, 220, 255]
             },
@@ -349,14 +358,17 @@ mod tests {
             let data = image.data.as_ref().unwrap();
             [data[offset], data[offset + 1], data[offset + 2]]
         };
-        draw_radar(game.world(), &Controls::default(), &mut radar);
+        draw_radar(game.world(), &Controls::default(), &mut radar, 0);
         assert_eq!(sample(&radar, 15, 11), [255, 65, 41]);
         assert_eq!(sample(&radar, 19, 15), [9, 15, 23]);
         game.move_group(&[1, 2, 3, 4], Tile(4, 5));
         for _ in 0..12 {
             game.step().unwrap();
         }
-        draw_radar(game.world(), &Controls::default(), &mut radar);
-        assert_eq!(sample(&radar, 15, 11), palette(game.world(), Tile(15, 11)));
+        draw_radar(game.world(), &Controls::default(), &mut radar, 0);
+        assert_eq!(
+            sample(&radar, 15, 11),
+            palette(game.world(), Tile(15, 11), 0)
+        );
     }
 }
