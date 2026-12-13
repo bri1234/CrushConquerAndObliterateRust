@@ -443,6 +443,7 @@ fn compatible(a: &Identity, b: &Identity) -> Result<(), Failure> {
 fn valid(orders: &[Intent]) -> bool {
     orders.len() <= PER_TICK
         && orders.iter().all(|i| match i {
+            Intent::Action(Action::Place(_, t)) => t.0 < SIDE && t.1 < SIDE,
             Intent::Action(_) => true,
             Intent::Move { unit, to } | Intent::March { unit, to } => {
                 *unit != 0 && to.0 < SIDE && to.1 < SIDE

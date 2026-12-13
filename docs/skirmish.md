@@ -23,14 +23,33 @@ Use the command panel or its numbered shortcuts.
 | 4 Striker | 60 | 15 | Completed factory |
 
 The cyan squares are reserved building pads. The active site is amber.
-Construction is automatic on the corresponding pad. Orders share a prepaid
+By default construction uses the corresponding pad. Orders share a prepaid
 six-slot FIFO. X cancels the last entry, including an active job when it is
 the only entry, and returns its entire cost. A full factory perimeter pauses
 deployment until a unit moves away. The panel shows the head of the queue,
 its remaining time in normal-speed seconds and the total order count.
 
+### Choosing a site
+
+Press **P** to switch between automatic and manual sites. Select a building
+with **1** or **2**, point at its northwest tile and left-click a green
+preview to confirm. Red indicates an invalid position. Right-click or
+Escape abandons the preview. X refunds the most recently queued order.
+Computer opponents continue to use their designated sites.
+
+Each cell must be visible, passable, free of units, outside other reserved
+sites and clear of the starting scout cells. Both factories must retain an
+exit connected to both starts. The converter preview includes a shortest
+visible service lane to the well. Accepted sites reserve space immediately.
+The original pad stays available for cancellation until construction ends.
+Movement, factory exits, radar and tanker paths then use the new layout.
+A longer lane adds four ticks per extra step to a return trip. A network
+peer rechecks placement on the confirmed tick before debiting credits.
+
+### Economy and combat
+
 A converter starts an automatic tanker. It drives on an exclusive service
-lane, waits at the deposit, loads up to 40 units at phase 12 of a 20-tick
+lane. On a default site it waits at the deposit, loads up to 40 units at phase 12 of a 20-tick
 cycle, then docks at the converter and credits the cargo on phase zero.
 Each field starts with 2,400 units. There is no passive income.
 

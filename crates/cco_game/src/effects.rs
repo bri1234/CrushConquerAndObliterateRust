@@ -10,6 +10,7 @@ pub struct Flash(Tile, Tile, f32);
 /// Play one short synthesized placeholder tone per event batch.
 pub fn show(
     mut game: ResMut<Match>,
+    controls: Res<crate::controls::Controls>,
     mut commands: Commands,
     mut tones: ResMut<Assets<Pitch>>,
     time: Res<Time>,
@@ -81,8 +82,11 @@ pub fn show(
             (Product::Converter, b.sides[me as usize].converter),
             (Product::Factory, b.sides[me as usize].factory),
         ] {
-            if !built {
-                let (t, size) = b.layout.foundation(me, faction, item).unwrap();
+            if !built
+                && (!controls.manual
+                    || b.sides[me as usize].queue.iter().any(|j| j.product == item))
+            {
+                let (t, size) = b.foundation(me, item).unwrap();
                 let edge = f32::from(size);
                 let half = (edge - 1.) * 0.5;
                 let center = position(t) + Vec3::new(half, 0.05, half);

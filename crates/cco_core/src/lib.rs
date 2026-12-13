@@ -6,6 +6,7 @@ mod map;
 pub use map::{Base, Brush, Deployment, Map, SIDE, Spawn, Terrain};
 pub use world::formation::Formation;
 pub use world::navigation::{Contact, Fog};
+pub use world::placement::Site;
 mod replay;
 mod world;
 pub use world::skirmish::{Action, Difficulty, Job, Outcome, Product, Side, Skirmish};

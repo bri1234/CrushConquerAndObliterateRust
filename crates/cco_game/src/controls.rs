@@ -14,6 +14,8 @@ pub struct Controls {
     pub selected: Vec<u32>,
     drag: Option<Vec2>,
     pub formation: Formation,
+    pub manual: bool,
+    pub placing: Option<cco_core::Product>,
     destinations: Vec<Tile>,
 }
 
@@ -106,6 +108,7 @@ pub fn input(
     }
     if keys.just_pressed(KeyCode::Escape) {
         state.selected.clear();
+        state.placing = None;
         state.drag = None;
         state.destinations.clear();
     }
@@ -153,6 +156,25 @@ pub fn input(
         .ok()
         .and_then(|r| r.plane_intersection_point(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)))
         .and_then(field::tile);
+    if let Some(item) = state.placing {
+        state.drag = None;
+        if buttons.just_pressed(MouseButton::Right) {
+            state.placing = None;
+            game.feedback = "Placement cancelled".into();
+        } else if radar.is_none()
+            && let Some(at) = ground
+        {
+            placement(
+                &mut game,
+                item,
+                at,
+                buttons.just_pressed(MouseButton::Left),
+                &mut state,
+                &mut gizmos,
+            );
+        }
+        return;
+    }
     let mut order = buttons.just_pressed(MouseButton::Right);
     if buttons.just_pressed(MouseButton::Left) {
         if let Some(t) = radar {
@@ -232,6 +254,61 @@ pub fn input(
             0.39,
             Color::srgb(1., 0.9, 0.28),
         );
+    }
+}
+
+/// Preview the same plan the simulation will recheck on its next confirmed tick.
+fn placement(
+    game: &mut Match,
+    item: cco_core::Product,
+    at: Tile,
+    confirm: bool,
+    state: &mut Controls,
+    gizmos: &mut Gizmos,
+) {
+    let me = game.player();
+    let w = game.replay.world();
+    let side = &w.skirmish().unwrap().sides[me as usize];
+    let edge = f32::from(side.faction.product(item).size);
+    let center = field::position(at) + Vec3::new(1., 0., 1.) * ((edge - 1.) * 0.5);
+    let plan = w.plan_site(me, item, at);
+    let tint = if plan.is_ok() {
+        Color::srgb(0.24, 1., 0.4)
+    } else {
+        Color::srgb(1., 0.15, 0.12)
+    };
+    gizmos.cube(
+        Transform::from_translation(center + Vec3::Y * 0.12)
+            .with_scale(Vec3::new(edge, 0.24, edge)),
+        tint,
+    );
+    let site = match plan {
+        Err(reason) => {
+            game.feedback = reason.into();
+            return;
+        }
+        Ok(site) => site,
+    };
+    for tile in site.lane {
+        gizmos.cube(
+            Transform::from_translation(field::position(tile) + Vec3::Y * 0.05)
+                .with_scale(Vec3::new(0.6, 0.07, 0.6)),
+            tint,
+        );
+    }
+    game.feedback = "Click site / Esc cancels".into();
+    if confirm {
+        let order = cco_core::Action::Place(item, at);
+        if let Some(link) = &mut game.network {
+            if !link.session.queue(&[cco_network::Intent::Action(order)]) {
+                game.feedback = "Order batch full".into();
+                return;
+            }
+        } else {
+            game.replay.command(order);
+        }
+        state.placing = None;
+        game.feedback = "Site requested".into();
     }
 }
 

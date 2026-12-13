@@ -1,0 +1,187 @@
+//! Construction plans shared by the cursor preview and the authoritative tick.
+use super::{World, formation::distances, navigation::Fog, skirmish::Skirmish};
+use crate::{Product, SIDE, Tile, map::AREA};
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+/// A paid site replaces a default pad after completion. The service lane runs
+/// from the converter dock to the well and stays clear of mobile units.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Site {
+    pub product: Product,
+    pub at: Tile,
+    pub lane: Vec<Tile>,
+}
+
+/// Enumerate cells of a validated square in row-major order.
+fn square(Tile(x, y): Tile, size: u8) -> impl Iterator<Item = Tile> {
+    (y..y + size).flat_map(move |j| (x..x + size).map(move |i| Tile(i, j)))
+}
+
+/// Preserve the original blue exit priority and rotate it for red.
+fn exits(at: Tile, p: u8) -> Vec<Tile> {
+    [
+        (2, 0),
+        (2, 1),
+        (1, -1),
+        (0, -1),
+        (-1, 0),
+        (-1, 1),
+        (0, 2),
+        (1, 2),
+    ]
+    .into_iter()
+    .filter_map(|(x, y)| {
+        let (x, y) = if p == 0 { (x, y) } else { (1 - x, 1 - y) };
+        let t = Tile(at.0.checked_add_signed(x)?, at.1.checked_add_signed(y)?);
+        (t.0 < SIDE && t.1 < SIDE).then_some(t)
+    })
+    .collect()
+}
+
+impl Skirmish {
+    /// Actual footprint for a queued or finished structure, or its default pad.
+    pub fn foundation(&self, p: u8, item: Product) -> Option<(Tile, u8)> {
+        let side = self.sides.get(p as usize)?;
+        if let Some(site) = side.sites.iter().find(|s| s.product == item) {
+            return Some((site.at, side.faction.product(item).size));
+        }
+        self.layout.foundation(p, side.faction, item)
+    }
+
+    /// The available factory perimeter follows the chosen site.
+    pub fn exits(&self, p: u8) -> Vec<Tile> {
+        self.foundation(p, Product::Factory)
+            .map_or_else(Vec::new, |(at, _)| exits(at, p))
+    }
+
+    /// Keep a default pad clear until its replacement finishes, so cancellation
+    /// can always restore the original build option without displacing units.
+    fn reservations(&self, except: Option<(u8, Product)>) -> Vec<Tile> {
+        let mut cells = Vec::new();
+        for p in 0..=1 {
+            let side = &self.sides[p as usize];
+            for item in [Product::Converter, Product::Factory] {
+                if except == Some((p, item)) {
+                    continue;
+                }
+                let replaced = side.built(item) && side.sites.iter().any(|s| s.product == item);
+                if !replaced {
+                    let (at, size) = self.layout.foundation(p, side.faction, item).unwrap();
+                    cells.extend(square(at, size));
+                    if item == Product::Converter {
+                        cells.extend((2..=4).map(|x| self.layout.lane(p, x)));
+                    }
+                }
+            }
+            for site in &side.sites {
+                cells.extend(square(site.at, side.faction.product(site.product).size));
+                cells.extend_from_slice(&site.lane);
+            }
+        }
+        cells
+    }
+
+    /// Exclusions for movement and production on the current battlefield.
+    pub fn reserved(&self) -> Vec<Tile> {
+        if self.sides.iter().all(|s| s.sites.is_empty()) {
+            self.layout
+                .reserved(self.sides.each_ref().map(|s| s.faction))
+        } else {
+            self.reservations(None)
+        }
+    }
+}
+
+/// Shortest visible tanker lane. Never traverse the oil or structure itself.
+fn service(well: Tile, at: Tile, size: u8, free: impl Fn(Tile) -> bool) -> Option<Vec<Tile>> {
+    let mut previous = [None; AREA];
+    previous[well.index()] = Some(well);
+    let mut queue = VecDeque::from([well]);
+    while let Some(t) = queue.pop_front() {
+        for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
+            let next = Tile(t.0.wrapping_add_signed(dx), t.1.wrapping_add_signed(dy));
+            if next.0 >= SIDE || next.1 >= SIDE {
+                continue;
+            }
+            if t != well && next.within(at, size) {
+                let mut lane = vec![];
+                let mut cursor = t;
+                while cursor != well {
+                    lane.push(cursor);
+                    cursor = previous[cursor.index()]?;
+                }
+                return Some(lane);
+            }
+            if previous[next.index()].is_none() && free(next) {
+                previous[next.index()] = Some(t);
+                queue.push_back(next);
+            }
+        }
+    }
+    None
+}
+
+impl World {
+    /// Validate dependencies, cost, sight, clearance, supply and connectivity.
+    /// No credits or cells change until the tick accepts the complete plan.
+    pub fn plan_site(&self, p: u8, item: Product, at: Tile) -> Result<Site, &'static str> {
+        let battle = self.skirmish().ok_or("No match")?;
+        let side = battle.sides.get(p as usize).ok_or("Unknown seat")?;
+        let size = side.faction.product(item).size;
+        if size == 0 || at.0 > SIDE - size || at.1 > SIDE - size {
+            return Err("Invalid footprint");
+        }
+        if let Some(reason) = side.blocked(item) {
+            return Err(reason);
+        }
+        let map = self.map().unwrap();
+        let mut blocked = std::array::from_fn(|i| !map.passable(Tile::from_index(i)));
+        for t in battle.reservations(Some((p, item))) {
+            blocked[t.index()] = true;
+        }
+        let starts = [map.spawns()[0].at, map.spawns()[1].at];
+        let clear = |t: Tile| {
+            self.fog(p, t) == Fog::Visible
+                && !starts.contains(&t)
+                && !self.units.iter().any(|u| u.position.tile() == t)
+        };
+        for t in square(at, size) {
+            if !clear(t) || blocked[t.index()] {
+                return Err("Site blocked or unseen");
+            }
+            blocked[t.index()] = true;
+        }
+        let lane = if item == Product::Converter {
+            service(battle.layout.well(p), at, size, |t| {
+                clear(t) && !blocked[t.index()]
+            })
+            .ok_or("No visible supply route")?
+        } else {
+            vec![]
+        };
+        for t in &lane {
+            blocked[t.index()] = true;
+        }
+        let routes = distances(starts[0], &blocked);
+        if routes[starts[1].index()] == u16::MAX {
+            return Err("Blocks the crossing");
+        }
+        for seat in 0..=1 {
+            let perimeter = if seat == p && item == Product::Factory {
+                exits(at, p)
+            } else {
+                battle.exits(seat)
+            };
+            if !perimeter.iter().any(|t| routes[t.index()] != u16::MAX) {
+                return Err("Factory needs an exit");
+            }
+        }
+        Ok(Site {
+            product: item,
+            at,
+            lane,
+        })
+    }
+}

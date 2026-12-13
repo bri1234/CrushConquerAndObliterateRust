@@ -85,7 +85,7 @@ pub fn setup(mut commands: Commands, game: Res<Match>) {
 
 /// Reserve the right command panel so clicks cannot pass through to the ground.
 pub fn over_panel(cursor: Vec2, width: f32) -> bool {
-    cursor.x >= width - 248. && cursor.y <= 508.
+    cursor.x >= width - 248. && cursor.y <= 550.
 }
 
 /// Button identities are independent of their localized presentation.
@@ -98,6 +98,7 @@ enum Intent {
     Start,
     Bot,
     Level,
+    Placement,
     Slow,
     Resume,
     Pause,
@@ -377,6 +378,15 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                     list.push(row);
                 }
                 list.push(Item::button(
+                    if controls.manual {
+                        "[P] Sites: manual"
+                    } else {
+                        "[P] Sites: auto"
+                    },
+                    KeyCode::KeyP,
+                    Intent::Placement,
+                ));
+                list.push(Item::button(
                     "[X] Cancel last",
                     KeyCode::KeyX,
                     Intent::Order(Action::Cancel),
@@ -586,7 +596,18 @@ pub fn panel(
             game.events.clear();
             *controls = Controls::new(game.replay.world(), 0);
         }
+        Some(Intent::Placement) => {
+            controls.manual = !controls.manual;
+            controls.placing = None;
+            game.feedback = if controls.manual {
+                "Choose a site with 1 or 2"
+            } else {
+                "Automatic sites"
+            }
+            .into();
+        }
         Some(Intent::Order(order)) => {
+            controls.placing = None;
             let side = &game.replay.world().skirmish().unwrap().sides[game.player() as usize];
             let reason = match order {
                 Action::Purchase(item) => side.blocked(item),
@@ -595,6 +616,12 @@ pub fn panel(
             };
             if let Some(reason) = reason {
                 game.feedback = reason.into();
+            } else if let Action::Purchase(item) = order
+                && controls.manual
+                && side.faction.product(item).size > 0
+            {
+                controls.placing = Some(item);
+                game.feedback = "Click site / Esc cancels".into();
             } else {
                 if let Some(link) = &mut game.network {
                     if !link.session.queue(&[cco_network::Intent::Action(order)]) {
@@ -788,6 +815,32 @@ mod tests {
         let red = &game.replay.world().skirmish().unwrap().sides[1];
         assert_eq!(red.faction, Faction::Survivors);
         assert!(red.factory && red.delivered > 0);
+    }
+
+    #[test]
+    fn manual_shortcuts_wait_for_a_confirmed_position() {
+        let mut app = client(Opponent::default().start(), None);
+        for key in [KeyCode::Enter, KeyCode::KeyP, KeyCode::Digit1] {
+            press(&mut app, key);
+        }
+        app.world_mut().run_schedule(FixedUpdate);
+        assert_eq!(
+            app.world().resource::<Controls>().placing,
+            Some(Product::Converter)
+        );
+        assert_eq!(
+            app.world()
+                .resource::<Match>()
+                .replay
+                .world()
+                .skirmish()
+                .unwrap()
+                .sides[0]
+                .credits,
+            240
+        );
+        press(&mut app, KeyCode::KeyP);
+        assert!(app.world().resource::<Controls>().placing.is_none());
     }
 
     #[test]

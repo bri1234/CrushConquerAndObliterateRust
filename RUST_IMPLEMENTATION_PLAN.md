@@ -281,6 +281,10 @@ and remote orders. Existing move recordings keep their original behavior.
 **Exit criteria** — Both seats can place economic buildings, receive
 shipments and deploy units. Invalid sites leave the economy unchanged.
 
+**Verification** — [Manual placement](docs/skirmish.md#choosing-a-site) tests
+cover both players, a compact pump, edge placement, refunds, deployment,
+resource conservation, checkpoint restoration and remote orders.
+
 ### M12 — Expand the Series 9 model roster
 
 - Integrate additional project-owned building and unit exports with

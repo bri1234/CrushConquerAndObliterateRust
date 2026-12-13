@@ -395,7 +395,7 @@ fn sync(
         for p in 0..=1 {
             let side = &b.sides[p as usize];
             for item in [Product::Converter, Product::Factory] {
-                let (t, size) = b.layout.foundation(p, side.faction, item).unwrap();
+                let (t, size) = b.foundation(p, item).unwrap();
                 let offset = (size as f32 - 1.) * 0.5;
                 if side.built(item) && world.fog(game.player(), t) == Fog::Visible {
                     draw(

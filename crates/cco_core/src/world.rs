@@ -1,6 +1,7 @@
 //! Authoritative state and deterministic transitions for the baseline scenarios.
 pub(crate) mod formation;
 pub(crate) mod navigation;
+pub(crate) mod placement;
 pub(crate) mod skirmish;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
 use serde::{Deserialize, Serialize};

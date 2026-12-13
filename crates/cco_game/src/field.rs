@@ -338,7 +338,7 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8, preview: 
                 (cco_core::Product::Converter, side.converter),
                 (cco_core::Product::Factory, side.factory),
             ] {
-                let (t, size) = battle.layout.foundation(p, side.faction, product).unwrap();
+                let (t, size) = battle.foundation(p, product).unwrap();
                 if built && w.fog(me, t) == Fog::Visible {
                     dot(t, usize::from(size) + 1, color);
                 }

@@ -77,7 +77,7 @@ fords. Every seed finishes in bounded work without random retries.
 Blue's 3 by 3 HQ starts at (3, 10 + d), where d ranges from -4 through 4.
 The blue scout is at (7, 11 + d) and the well at (1, 8 + d). Red's cells
 are rotated copies. Pads, tanker lanes and eight factory exits move with
-their HQ. Construction still uses dedicated sites. The map stores the
+their HQ. Press P to choose sites manually during a match. The map stores the
 two bases and scouts in blue-first order. Duel validation derives the
 deployment from these placements and checks both wells, pads, lanes
 and primary exits. The AI checks reachability with the reserved sites

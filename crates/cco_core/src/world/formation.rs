@@ -29,7 +29,7 @@ impl Formation {
 }
 
 /// Shortest static routes from one unit. Mobile actors never disconnect terrain.
-fn distances(start: Tile, blocked: &[bool; AREA]) -> [u16; AREA] {
+pub(super) fn distances(start: Tile, blocked: &[bool; AREA]) -> [u16; AREA] {
     let mut depth = [u16::MAX; AREA];
     depth[start.index()] = 0;
     let mut queue = VecDeque::from([start]);
@@ -66,7 +66,9 @@ impl World {
         let mut blocked = std::array::from_fn(|i| !map.passable(Tile::from_index(i)));
         if let Some(b) = self.skirmish() {
             for at in b.reserved() {
-                blocked[at.index()] = true;
+                if self.fog(player, at) == crate::Fog::Visible {
+                    blocked[at.index()] = true;
+                }
             }
         }
         let mut taken = blocked;

@@ -331,3 +331,19 @@ fn formation_steps_use_the_assigned_network_seat() {
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
     assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
 }
+
+#[test]
+fn remote_sites_and_tanker_positions_match() {
+    let mut p = Pair::running();
+    assert!(p.guest.queue(&[Intent::Action(Action::Place(
+        Product::Converter,
+        Tile(19, 16)
+    ))]));
+    for _ in 0..40 {
+        p.advance();
+    }
+    let b = p.blue.world().skirmish().unwrap();
+    assert_eq!(b.foundation(1, Product::Converter), Some((Tile(19, 16), 2)));
+    assert!(b.sides[1].delivered > 0);
+    assert_eq!(p.blue.state_hash(), p.red.state_hash());
+}

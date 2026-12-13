@@ -1,6 +1,6 @@
 //! Faction matches. All timings are logical ticks, all costs are credits.
 use super::{Event, Unit, World};
-use crate::{Deployment, Faction, Tile};
+use crate::{Deployment, Faction, Site, Tile};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -55,6 +55,7 @@ impl Product {
 #[serde(rename_all = "snake_case")]
 pub enum Action {
     Purchase(Product),
+    Place(Product, Tile),
     Cancel,
     Assault,
 }
@@ -87,7 +88,9 @@ pub struct Side {
     pub converter: bool,
     pub factory: bool,
     pub queue: VecDeque<Job>,
-    phase: u8,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<Site>,
+    phase: u16,
     pub cargo: u16,
 }
 
@@ -103,6 +106,7 @@ impl Default for Side {
             converter: false,
             factory: false,
             queue: VecDeque::new(),
+            sites: vec![],
             phase: 0,
             cargo: 0,
         }
@@ -121,13 +125,22 @@ impl Side {
             .div_ceil(100)
     }
 
+    /// Two ticks per lane step in either direction and twelve ticks at the endpoints.
+    fn lane_steps(&self) -> u16 {
+        self.sites
+            .iter()
+            .find(|s| s.product == Product::Converter)
+            .map_or(2, |s| s.lane.len() as u16 - 1)
+    }
+
     /// Dock at the oil field, load a finite batch, return and credit exactly once.
     fn transfer(&mut self, p: u8, events: &mut Vec<Event>) {
         if !self.converter || (self.stock == 0 && self.cargo == 0) {
             return;
         }
-        self.phase = (self.phase + 1) % 20;
-        if self.phase == 12 {
+        let steps = self.lane_steps();
+        self.phase = (self.phase + 1) % (4 * steps + 12);
+        if self.phase == 2 * steps + 8 {
             self.cargo = self.stock.min(self.faction.rules().shipment);
             self.stock -= self.cargo;
             events.push(Event::Loaded(p));
@@ -217,18 +230,15 @@ impl Skirmish {
     /// Tanker travels in an exclusive service lane and dwells at each end.
     pub fn tanker(&self, p: u8) -> Option<Tile> {
         let side = self.sides.get(p as usize)?;
-        let x = match side.phase {
-            0..=1 | 18..=19 => 4,
-            2..=3 | 16..=17 => 3,
-            _ => 2,
-        };
-        side.converter.then_some(self.layout.lane(p, x))
-    }
-
-    /// The reserved space depends on the active pair of factions.
-    pub fn reserved(&self) -> Vec<Tile> {
-        self.layout
-            .reserved(self.sides.each_ref().map(|side| side.faction))
+        if !side.converter {
+            return None;
+        }
+        let steps = side.lane_steps();
+        let index = (side.phase.min(4 * steps + 11 - side.phase) / 2).min(steps);
+        if let Some(site) = side.sites.iter().find(|s| s.product == Product::Converter) {
+            return site.lane.get(index as usize).copied();
+        }
+        Some(self.layout.lane(p, 4 - index as u8))
     }
 }
 
@@ -262,12 +272,23 @@ impl World {
 
     /// Apply an order using the same economy rules for both players.
     pub(super) fn action(&mut self, p: u8, order: Action, events: &mut Vec<Event>) -> bool {
+        let plan = if let Action::Place(item, at) = order {
+            let Ok(site) = self.plan_site(p, item, at) else {
+                return false;
+            };
+            Some(site)
+        } else {
+            None
+        };
         let battle = self.battle.as_mut().unwrap();
         let side = &mut battle.sides[p as usize];
         match order {
-            Action::Purchase(item) => {
+            Action::Purchase(item) | Action::Place(item, _) => {
                 if side.blocked(item).is_some() {
                     return false;
+                }
+                if let Some(site) = plan {
+                    side.sites.push(site);
                 }
                 side.credits -= side.price(item);
                 side.queue.push_back(Job {
@@ -280,6 +301,7 @@ impl World {
                 let Some(job) = side.queue.pop_back() else {
                     return false;
                 };
+                side.sites.retain(|s| s.product != job.product);
                 side.credits += side.price(job.product);
                 events.push(Event::Cancelled(p, job.product));
             }
@@ -323,7 +345,8 @@ impl World {
             return;
         }
         let item = job.product;
-        let at = if let Some((at, _)) = battle.layout.foundation(p, side.faction, item) {
+        let at = if let Some((at, _)) = battle.foundation(p, item) {
+            let side = &mut battle.sides[p as usize];
             match item {
                 Product::Converter => side.converter = true,
                 Product::Factory => side.factory = true,
@@ -331,8 +354,10 @@ impl World {
             }
             at
         } else {
-            let Some(at) = battle.layout.exits(p).into_iter().find(|t| {
-                self.field.as_ref().unwrap().map.passable(*t)
+            let reserved = battle.reserved();
+            let Some(at) = battle.exits(p).into_iter().find(|t| {
+                !reserved.contains(t)
+                    && self.field.as_ref().unwrap().map.passable(*t)
                     && !self.units.iter().any(|u| u.position.tile() == *t)
             }) else {
                 return;
@@ -342,7 +367,7 @@ impl World {
             if item == Product::Striker {
                 battle.strikers.push(id);
             }
-            let health = side.faction.product(item).health;
+            let health = battle.sides[p as usize].faction.product(item).health;
             self.units.push(Unit {
                 id,
                 owner: p,
@@ -353,7 +378,7 @@ impl World {
             });
             at
         };
-        side.queue.pop_front();
+        battle.sides[p as usize].queue.pop_front();
         events.push(Event::Ready(p, item, at));
     }
 
