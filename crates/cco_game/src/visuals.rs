@@ -48,13 +48,42 @@ const fn model(file: &'static str, scale: f32, clip: Option<usize>) -> Visual {
     Visual { file, scale, clip }
 }
 
-static SERIES9: Roster = Roster {
+const SERIES9: Roster = Roster {
     hq: model("series9/rechenzentrum.glb", 1. / 4.4, None),
     converter: model("series9/energiekonverter.glb", 0.245, None),
     factory: model("series9/mikroboterfabrik.glb", 0.245, None),
     scout: model("series9/spaehroboter.glb", 0.59, Some(0)),
     striker: model("series9/angriffsroboter.glb", 0.52, Some(0)),
     tanker: model("series9/tankeroid.glb", 0.48, Some(0)),
+};
+
+impl Visual {
+    /// Keep the reference scale and animation while loading an independent export.
+    const fn with_file(self, file: &'static str) -> Self {
+        Self { file, ..self }
+    }
+}
+
+/// Each placeholder can be replaced without affecting either other faction.
+static SURVIVORS: Roster = Roster {
+    hq: SERIES9.hq.with_file("survivors/rechenzentrum.glb"),
+    converter: SERIES9
+        .converter
+        .with_file("survivors/energiekonverter.glb"),
+    factory: SERIES9.factory.with_file("survivors/mikroboterfabrik.glb"),
+    scout: SERIES9.scout.with_file("survivors/spaehroboter.glb"),
+    striker: SERIES9.striker.with_file("survivors/angriffsroboter.glb"),
+    tanker: SERIES9.tanker.with_file("survivors/tankeroid.glb"),
+};
+
+/// Separate paths keep the Mutants independent of changes to the Survivors.
+static MUTANTS: Roster = Roster {
+    hq: SERIES9.hq.with_file("mutants/rechenzentrum.glb"),
+    converter: SERIES9.converter.with_file("mutants/energiekonverter.glb"),
+    factory: SERIES9.factory.with_file("mutants/mikroboterfabrik.glb"),
+    scout: SERIES9.scout.with_file("mutants/spaehroboter.glb"),
+    striker: SERIES9.striker.with_file("mutants/angriffsroboter.glb"),
+    tanker: SERIES9.tanker.with_file("mutants/tankeroid.glb"),
 };
 
 /// Stand-ins from the project's other Series 9 exports. No survivor or mutant art.
@@ -71,6 +100,8 @@ static RELAY: Roster = Roster {
 pub fn roster(faction: Faction) -> &'static Roster {
     match faction {
         Faction::Series9 => &SERIES9,
+        Faction::Survivors => &SURVIVORS,
+        Faction::Mutants => &MUTANTS,
         Faction::Relay => &RELAY,
     }
 }
@@ -79,6 +110,18 @@ pub fn roster(faction: Faction) -> &'static Roster {
 mod tests {
     use super::*;
     use std::{collections::BTreeSet, fs, path::Path};
+
+    #[test]
+    fn replacement_models_have_independent_paths() {
+        for (faction, prefix) in [
+            (Faction::Survivors, "survivors/"),
+            (Faction::Mutants, "mutants/"),
+        ] {
+            let paths = roster(faction).all().map(|visual| visual.file);
+            assert!(paths.iter().all(|path| path.starts_with(prefix)));
+            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 6);
+        }
+    }
 
     /// Inspect actual GLB scene, material references and selected animation tracks.
     #[test]

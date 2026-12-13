@@ -4,12 +4,13 @@ This is a local release candidate for Windows x86-64. Use a current graphics
 driver with Vulkan or DirectX 12 support. Extract the entire ZIP into a writable
 folder. Keep the two executables, assets and documentation together.
 Open **cco_game.exe** and press **Enter** for a Series 9 skirmish. The game
-loads its twelve verified GLBs beside the executable. Rust, Blender, .NET and
+loads its 24 verified GLBs beside the executable. Rust, Blender, .NET and
 the original game files are not part of the runtime setup.
 
 ## Play
 
 Use **F** to select blue and **G** to select red before pressing Enter.
+Survivors and Mutants temporarily use the Series 9 models and build order.
 The optional Relay test faction uses other Series 9 models. Build Works
 with **2** and then a Pump with **1**. See docs/factions.md for details.
 
@@ -26,7 +27,7 @@ Run these examples from a PowerShell prompt in the extracted folder.
 
 ~~~powershell
 .\cco_game.exe
-.\cco_game.exe --factions relay series9
+.\cco_game.exe --factions survivors mutants
 .\cco_game.exe fixtures\network.json
 .\cco_game.exe --seed 42
 .\cco_game.exe --editor basin-edit.json

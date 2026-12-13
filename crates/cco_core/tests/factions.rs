@@ -142,3 +142,26 @@ fn faction_pair_is_bound_to_recording_snapshot_and_restart() {
     doc["ruleset"] = 1.into();
     assert!(Replay::parse(&serde_json::to_vec(&doc).unwrap()).is_err());
 }
+
+/// The placeholder factions share rules but keep independent recording identities.
+#[test]
+fn placeholder_seats_are_distinct_even_with_identical_gameplay() {
+    let pair = [
+        Faction::parse("survivors").unwrap(),
+        Faction::parse("mutants").unwrap(),
+    ];
+    assert_eq!(pair, [Survivors, Mutants]);
+    let mut game = duel(pair);
+    assert_ne!(game.state_hash(), duel([Mutants, Survivors]).state_hash());
+    for seat in 0..=1 {
+        game.issue(seat, Purchase(Converter));
+    }
+    game.step().unwrap();
+    let bytes = game.completed_recording().unwrap();
+    let mut replay = Replay::parse(&bytes).unwrap();
+    replay.step().unwrap();
+    assert_eq!(game.state_hash(), replay.state_hash());
+    let sides = &replay.world().skirmish().unwrap().sides;
+    assert_eq!(sides.each_ref().map(|side| side.faction), pair);
+    assert_eq!(sides.each_ref().map(|side| side.credits), [160; 2]);
+}

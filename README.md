@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust
 
-Playable Series 9 skirmish with a synthetic second faction for testing. Start with the [Basin guide](docs/skirmish.md). See the [roadmap](RUST_IMPLEMENTATION_PLAN.md),
+Playable skirmishes with Series 9, Survivors, Mutants and the Relay test faction. Start with the [Basin guide](docs/skirmish.md). See the [roadmap](RUST_IMPLEMENTATION_PLAN.md),
 [migration baseline](docs/baseline.md), [simulation contract](docs/simulation.md)
 and [map format and navigation rules](docs/navigation.md).
 
@@ -8,12 +8,13 @@ and [map format and navigation rules](docs/navigation.md).
 
 ## Faction selection
 
-Use **F** for blue and **G** for red in setup. Series 9 builds 1 then 2.
+Use **F** for blue and **G** for red in setup. Survivors and Mutants currently
+use separate copies of the Series 9 models. All three build 1 then 2.
 Relay (test) builds 2 then 1. See the [faction guide](docs/factions.md)
 for production rules, the model catalog and LAN setup.
 
 ~~~powershell
-cargo run --locked -- --factions relay series9
+cargo run --locked -- --factions survivors mutants
 cargo run --locked -- fixtures/relay.json
 ~~~
 

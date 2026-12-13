@@ -1,10 +1,10 @@
 # M8 faction guide
 
-Series 9 remains the default. **Relay (test)** is a synthetic second faction
-for testing the roster contract while the Survivors and Mutants model sets
-are unavailable. It uses six additional project-supplied Series 9 exports.
-Its economy and names are experimental. It does not represent either missing
-faction or claim balance parity with the C# game.
+Series 9 remains the default. **Survivors** and **Mutants** have separate
+IDs and independent asset directories. They currently use copies of the
+Series 9 models and the same gameplay values. Their original art and
+faction-specific rules remain pending. **Relay (test)** retains the
+alternative economy and six other Series 9 models used for integration tests.
 
 ## Choose a matchup
 
@@ -14,13 +14,13 @@ starts the match. The rules, visuals and starting resources follow the chosen
 faction. Colors, controls and starting locations follow the seat.
 
 ~~~powershell
-cargo run --locked -- --factions relay series9
+cargo run --locked -- --factions survivors mutants
 cargo run --locked -- fixtures/relay.json
 cargo run --locked -p cco_headless -- --factions relay series9 --duel neon argon 9 normal target/relay-duel
 ~~~
 
-Both IDs always appear in blue then red order. Use lowercase `series9` or
-`relay`. The client accepts the prefix for local setup, `--arena FILE`,
+Both IDs always appear in blue then red order. Use lowercase `series9`,
+`survivors`, `mutants` or `relay`. The client accepts the prefix for local setup, `--arena FILE`,
 `--host` and `--join`. The headless runner accepts it for `--duel`.
 The historical tournament and training commands keep the Series 9 baseline.
 Playback reads the recorded pairing. The sample duel requires a new output
@@ -36,7 +36,7 @@ cargo run --locked -- --factions relay series9 --join 127.0.0.1:47690
 
 ## Economy and production
 
-Both start with one light unit, a 150-point HQ and 2,400 oil. A delivery
+Survivors and Mutants follow the Series 9 column. All factions start with one light unit, a 150-point HQ and 2,400 oil. A delivery
 cycle takes 20 ticks. Costs and durations below are for normal difficulty.
 The queue, cancellation and five-tick-per-second clock follow the
 [Basin guide](skirmish.md).
@@ -58,6 +58,22 @@ lost while the Works is online. This credit is separate from delivered oil.
 Relay's small Pump frees three cells on the original pad. Map validation
 keeps the larger Series 9 pads clear so every accepted arena can host both.
 
+## Replace a placeholder
+
+The local authoring folders `models/Survivors` and `models/Mutants` each
+started as a copy of the 96 Blender files and 96 GLBs under `models/Series9`.
+These folders are outside the Rust repository. Only the six runtime roles
+per faction are staged in the repository. No authoring folder is required to play.
+
+1. Edit the appropriate faction's Blender source and export its GLB.
+2. Copy the GLB to `crates/cco_game/assets/survivors/` or
+   `crates/cco_game/assets/mutants/`. Keep the current filename or adjust
+   the corresponding entry in `crates/cco_game/src/visuals.rs`. Replace
+   `with_file` with `model` for a custom scale or animation index.
+3. Update the digest and source path in `crates/cco_game/assets.sha256`.
+   Use `Get-FileHash -Algorithm SHA256` and lowercase hex. Keep the
+   other factions' entries unchanged. Run the tests and rebuild the ZIP.
+
 ## Implementation and verification
 
 - The core's `Faction`, `Rules` and `Blueprint` types map stable production
@@ -73,11 +89,11 @@ keeps the larger Series 9 pads clear so every accepted arena can host both.
   the staged GLB and the SHA-256 manifest. The common loader uses scene zero
   and paints the material named `TeamColor`. New mechanics still require
   explicit deterministic code and a ruleset review.
-- Existing Series 9 v1 and v2 hashes stay unchanged. Matches containing Relay
+- Existing Series 9 v1 and v2 hashes stay unchanged. Matches with Survivors, Mutants or Relay
   use replay and checkpoint v3 with ruleset 2 and a required two-element
   `factions` array. The pairing is bound to the initial state, checkpoint
   input digest and network handshake. Older clients cannot play these matches.
-- Automated checks cover four ordered pairs over loopback, 16 AI duels rotating
+- Automated checks cover 16 ordered pairs over loopback, 64 AI duels rotating
   all four strategies, UI selection, script production, refunds, salvage, pad
   occupancy, malformed input, checkpoint identity, GLB materials and clips.
   The graphical Relay mirror was also inspected in both player colors.

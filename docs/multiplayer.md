@@ -87,7 +87,7 @@ are tied to the full input digest. Restoration checks the schema, ruleset,
 checksum and reconstructed state at the saved tick. Future incompatible rule
 changes require a new ruleset number even if the JSON layout stays the same.
 
-Matches with Relay require v3 and ruleset 2. Both peers validate the same ordered pair before starting.
+Matches with Survivors, Mutants or Relay require v3 and ruleset 2. Both peers validate the same ordered pair before starting.
 
 The C# reference compares periodic hashes in `LockstepMatchController`.
 The Rust implementation compares every tick to locate the first mismatch.

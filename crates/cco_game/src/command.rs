@@ -690,10 +690,23 @@ mod tests {
                 .into_live(),
             None,
         );
-        press(&mut app, KeyCode::KeyF);
-        press(&mut app, KeyCode::KeyG);
+        for faction in [Faction::Survivors, Faction::Mutants, Faction::Relay] {
+            press(&mut app, KeyCode::KeyF);
+            press(&mut app, KeyCode::KeyG);
+            let game = app.world().resource::<Match>();
+            assert_eq!(game.opponent.factions, [faction; 2]);
+            assert_eq!(
+                game.replay
+                    .world()
+                    .skirmish()
+                    .unwrap()
+                    .sides
+                    .each_ref()
+                    .map(|s| s.faction),
+                [faction; 2]
+            );
+        }
         let game = app.world().resource::<Match>();
-        assert_eq!(game.opponent.factions, [Faction::Relay; 2]);
         assert_eq!(game.replay.world().health(1), Some(12));
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Digit2);

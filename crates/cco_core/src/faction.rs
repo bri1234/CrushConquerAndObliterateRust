@@ -10,6 +10,8 @@ pub enum Faction {
     #[default]
     #[serde(rename = "series9")]
     Series9,
+    Survivors,
+    Mutants,
     Relay,
 }
 
@@ -82,7 +84,7 @@ const fn mobile(
 use Product::{Converter, Factory, Scout, Striker};
 
 /// Original M4 values, including the production sequence used by the script.
-static SERIES9: Rules = Rules {
+const SERIES9: Rules = Rules {
     name: "Series 9",
     opening: [Converter, Factory],
     credits: 240,
@@ -91,6 +93,16 @@ static SERIES9: Rules = Rules {
     factory: site("Factory", 100, 20, 2, &[Converter]),
     scout: mobile("Scout", 30, 8, 10, 2, &[Factory]),
     striker: mobile("Striker", 60, 15, 24, 5, &[Factory]),
+};
+
+/// Temporary gameplay defaults while the two original rosters are being authored.
+static SURVIVORS: Rules = Rules {
+    name: "Survivors",
+    ..SERIES9
+};
+static MUTANTS: Rules = Rules {
+    name: "Mutants",
+    ..SERIES9
 };
 
 /// Test a factory-first economy, a compact pump and independent unit profiles.
@@ -107,14 +119,16 @@ static RELAY: Rules = Rules {
 
 impl Faction {
     /// Playable choices in menu order.
-    pub const ALL: [Self; 2] = [Self::Series9, Self::Relay];
+    pub const ALL: [Self; 4] = [Self::Series9, Self::Survivors, Self::Mutants, Self::Relay];
 
     /// Parse the same stable identifiers as the recording format.
     pub fn parse(name: &str) -> Result<Self, &'static str> {
         match name {
             "series9" => Ok(Self::Series9),
+            "survivors" => Ok(Self::Survivors),
+            "mutants" => Ok(Self::Mutants),
             "relay" => Ok(Self::Relay),
-            _ => Err("expected series9 or relay"),
+            _ => Err("expected series9, survivors, mutants or relay"),
         }
     }
 
@@ -127,6 +141,8 @@ impl Faction {
     pub fn rules(self) -> &'static Rules {
         match self {
             Self::Series9 => &SERIES9,
+            Self::Survivors => &SURVIVORS,
+            Self::Mutants => &MUTANTS,
             Self::Relay => &RELAY,
         }
     }
