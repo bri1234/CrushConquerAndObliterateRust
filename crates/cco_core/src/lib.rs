@@ -1,4 +1,7 @@
 //! Deterministic simulation with no renderer, wall clock or platform input.
+mod map;
+pub use map::{Base, Map, SIDE, Spawn, Terrain};
+pub use world::navigation::{Contact, Fog};
 mod replay;
 mod world;
 
@@ -13,7 +16,7 @@ const SIZE: u8 = 12;
 
 /// A tile coordinate in the input stream, validated before execution.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Tile(u8, u8);
+pub struct Tile(pub u8, pub u8);
 
 impl Tile {
     /// Check both axes before converting to world coordinates.
@@ -58,6 +61,7 @@ enum Scenario {
     Collection,
     Combat,
     Visibility,
+    Navigation,
 }
 
 /// A single scheduled order. Sequence numbers are unique per player and tick.

@@ -1,4 +1,5 @@
 //! Authoritative state and deterministic transitions for the baseline scenarios.
+pub(crate) mod navigation;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +36,8 @@ pub struct World {
     deposit: u8,
     cargo: u8,
     delivered: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    field: Option<navigation::Field>,
 }
 
 impl World {
@@ -54,6 +57,7 @@ impl World {
             },
             cargo: 0,
             delivered: 0,
+            field: None,
         };
         let mut spawn = |id, owner, at: Tile| {
             world.units.push(Unit {
@@ -71,7 +75,7 @@ impl World {
                 spawn(2, 1, Tile(4, 2));
             }
             Scenario::Combat => spawn(1, 1, Tile(3, 3)),
-            Scenario::Construction => {}
+            Scenario::Construction | Scenario::Navigation => {}
         }
         world
     }
@@ -121,6 +125,11 @@ impl World {
                 });
             }
         }
+        if let Some(field) = &mut self.field {
+            field.advance(&mut self.units);
+            self.tick += 1;
+            return events;
+        }
         for unit in &mut self.units {
             if let Some(goal) = unit.goal {
                 unit.position = unit.position.step(goal);
@@ -138,11 +147,12 @@ impl World {
         let player = command.player;
         match command.order {
             Order::Move { unit, to }
-                if to.valid()
-                    && matches!(
-                        self.scenario,
-                        Scenario::Movement | Scenario::Visibility | Scenario::Collection
-                    ) =>
+                if (self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE)
+                    || to.valid()
+                        && matches!(
+                            self.scenario,
+                            Scenario::Movement | Scenario::Visibility | Scenario::Collection
+                        ) =>
             {
                 let Some(actor) = self
                     .units
@@ -211,7 +221,13 @@ impl World {
 
 impl World {
     /// Validate bounded arithmetic and identity invariants before restoring a save.
-    pub(super) fn valid(&self) -> bool {
+    pub(super) fn valid(&self, original: &Self) -> bool {
+        if original.field.is_some() {
+            return self.valid_field(original);
+        }
+        if self.field.is_some() {
+            return false;
+        }
         let initial = Self::initial(self.scenario, self.seed);
         let count_ok = self.units.len() == initial.units.len()
             || (self.scenario == Scenario::Combat && self.units.is_empty());

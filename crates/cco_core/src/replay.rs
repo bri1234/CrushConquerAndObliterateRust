@@ -18,7 +18,7 @@ pub enum Error {
 }
 
 /// Canonical input after sorting by tick, player and sequence.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Input {
     version: u8,
@@ -26,6 +26,8 @@ struct Input {
     scenario: Scenario,
     ticks: u32,
     commands: Vec<Command>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    map: Option<crate::Map>,
 }
 
 /// A complete tick boundary bound to a specific replay.
@@ -71,10 +73,84 @@ impl Replay {
         if input.commands.windows(2).any(|p| key(&p[0]) == key(&p[1])) {
             return Err(Error::Schedule("duplicate command key"));
         }
-        Ok(Self {
-            world: World::initial(input.scenario, input.seed),
-            input,
-        })
+        let mut world = World::initial(input.scenario, input.seed);
+        if input.scenario == Scenario::Navigation {
+            let map = input
+                .map
+                .clone()
+                .unwrap_or_else(|| crate::Map::generate(input.seed));
+            map.validate()?;
+            world.populate(map);
+        } else if input.map.is_some() {
+            return Err(Error::Schedule("unexpected map"));
+        }
+        Ok(Self { world, input })
+    }
+
+    /// Start a manual session from the recording's initial battlefield.
+    pub fn into_live(mut self) -> Self {
+        self.input.commands.clear();
+        self.input.ticks = 1_000_000;
+        self.world = World::initial(self.input.scenario, self.input.seed);
+        if self.input.scenario == Scenario::Navigation {
+            self.world.populate(
+                self.input
+                    .map
+                    .clone()
+                    .unwrap_or_else(|| crate::Map::generate(self.input.seed)),
+            );
+        }
+        self
+    }
+
+    /// Save only completed ticks so playback ends at the recorded boundary.
+    pub fn completed_recording(&self) -> Option<Vec<u8>> {
+        if self.world.tick == 0 {
+            return None;
+        }
+        let mut input = self.input.clone();
+        input.ticks = self.world.tick;
+        input.commands.retain(|c| c.tick < input.ticks);
+        Some(serde_json::to_vec(&input).expect("recording is JSON representable"))
+    }
+
+    /// Append local orders to a live, open-ended navigation recording.
+    pub fn move_group(&mut self, ids: &[u32], to: crate::Tile) {
+        if self.world.tick >= self.input.ticks || self.world.map().is_none() {
+            return;
+        }
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        let start = self
+            .input
+            .commands
+            .partition_point(|c| (c.tick, c.player) <= (self.world.tick, 0));
+        for (index, unit) in (start..).zip(ids) {
+            let sequence = match index.checked_sub(1).map(|i| &self.input.commands[i]) {
+                Some(c) if c.tick == self.world.tick => {
+                    let Some(next) = c.sequence.checked_add(1) else {
+                        break;
+                    };
+                    next
+                }
+                _ => 0,
+            };
+            self.input.commands.insert(
+                index,
+                Command {
+                    tick: self.world.tick,
+                    player: 0,
+                    sequence,
+                    order: crate::Order::Move { unit, to },
+                },
+            );
+        }
+    }
+
+    /// Export the sorted input for independent verification.
+    pub fn recording(&self) -> Vec<u8> {
+        serde_json::to_vec(&self.input).expect("recording is JSON representable")
     }
 
     /// Access the state without exposing mutation to clients.
@@ -122,7 +198,7 @@ impl Replay {
             || saved.world.seed != self.input.seed
             || saved.world.scenario != self.input.scenario
             || saved.world.tick > self.input.ticks
-            || !saved.world.valid()
+            || !saved.world.valid(&self.world)
         {
             return Err(Error::Checkpoint);
         }
