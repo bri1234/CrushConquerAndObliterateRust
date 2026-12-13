@@ -1,52 +1,12 @@
 //! Camera, procedural terrain and ground-space interaction.
 use bevy::{
-    asset::RenderAssetUsages,
     camera::ScalingMode,
     input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine},
     prelude::*,
-    render::{
-        render_resource::{Extent3d, TextureDimension, TextureFormat},
-        view::screenshot::{Screenshot, save_to_disk},
-    },
+    render::view::screenshot::{Screenshot, save_to_disk},
 };
 
-/// Ground selection radius in tiles.
-#[derive(Component)]
-pub struct Footprint(pub f32);
-
-/// Generate a repeatable mottled surface with subtle tile edges.
-fn terrain() -> Image {
-    let mut image = Image::new_fill(
-        Extent3d {
-            width: 1024,
-            height: 1024,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        &[0, 0, 0, 255],
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::default(),
-    );
-    let mut seed = 9u32;
-    for (i, pixel) in image
-        .data
-        .as_mut()
-        .unwrap()
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
-        let (x, y) = (i % 1024, i / 1024);
-        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let edge = if x % 32 == 0 || y % 32 == 0 { 10 } else { 0 };
-        let wave = ((x as f32 * 0.045).sin() + (y as f32 * 0.065).cos()) * 6.;
-        let v = (105. + wave) as u8 + (seed >> 28) as u8 - edge;
-        pixel[..3].copy_from_slice(&[v + 13, v, v - 21]);
-    }
-    image
-}
-
+use crate::{controls::Controls, field};
 /// Build a fixed-angle view looking toward the origin.
 fn pose(center: Vec3, degrees: f32) -> Transform {
     let angle = degrees.to_radians();
@@ -62,11 +22,14 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let ground = images.add(field::image(576));
+    commands.insert_resource(field::Ground(ground.clone()));
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(32., 32.))),
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(24., 24.))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(terrain())),
+            base_color_texture: Some(ground),
             perceptual_roughness: 1.,
+            reflectance: 0.,
             ..default()
         })),
     ));
@@ -97,7 +60,7 @@ pub fn navigate(
     wheel: Res<AccumulatedMouseScroll>,
     lines: Res<MouseScrollPixelsPerLine>,
     time: Res<Time>,
-    mut center: Local<Vec3>,
+    mut controls: ResMut<Controls>,
     mut iso: Local<bool>,
 ) {
     let (transform, projection) = &mut *camera;
@@ -108,64 +71,19 @@ pub fn navigate(
     let axis = |a, b| (keys.pressed(a) as i32 - keys.pressed(b) as i32) as f32;
     let x = axis(KeyCode::KeyD, KeyCode::KeyA);
     let z = axis(KeyCode::KeyS, KeyCode::KeyW);
+    let center = &mut controls.center;
     *center += Vec3::new(x + z, 0., z - x).normalize_or_zero() * time.delta_secs() * 8. * p.scale;
-    *center = center.clamp(Vec3::splat(-16.), Vec3::splat(16.));
+    *center = center.clamp(Vec3::splat(-12.), Vec3::splat(12.));
     if keys.just_pressed(KeyCode::KeyI) {
         *iso = !*iso;
     }
     **transform = pose(*center, if *iso { 35.26439 } else { 30. });
 }
 
-/// Resolve the cursor ray against the ground before testing nearby footprints.
-pub fn pick(
-    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
-    window: Single<&Window>,
-    buttons: Res<ButtonInput<MouseButton>>,
-    models: Query<(Entity, &Transform, &Footprint)>,
-    mut selected: Local<Option<Entity>>,
-    mut gizmos: Gizmos,
-) {
-    let (cam, transform) = *camera;
-    if let Some(cursor) = window.cursor_position()
-        && let Ok(ray) = cam.viewport_to_world(transform, cursor)
-        && let Some(point) = ray.plane_intersection_point(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y))
-        && point.x.abs().max(point.z.abs()) < 16.
-    {
-        let tile = point.floor().xz();
-        gizmos.cube(
-            Transform::from_xyz(tile.x + 0.5, 0.02, tile.y + 0.5)
-                .with_scale(Vec3::new(1., 0.01, 1.)),
-            Color::WHITE,
-        );
-        if buttons.just_pressed(MouseButton::Left) {
-            *selected = models
-                .iter()
-                .filter(|(_, t, r)| t.translation.distance(point) <= r.0)
-                .min_by(|(_, a, _), (_, b, _)| {
-                    a.translation
-                        .distance_squared(point)
-                        .total_cmp(&b.translation.distance_squared(point))
-                })
-                .map(|(entity, ..)| entity);
-        }
-    }
-    if let Some(id) = *selected
-        && let Ok((_, t, r)) = models.get(id)
-    {
-        gizmos.circle(
-            Isometry3d::new(
-                t.translation + Vec3::Y * 0.05,
-                Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
-            ),
-            r.0,
-            Color::srgb(0.4, 1., 0.25),
-        );
-    }
-}
-
 /// Save a comparison frame on request or during an unattended smoke test.
 pub fn capture(
     mut commands: Commands,
+    game: Res<crate::Match>,
     keys: Res<ButtonInput<KeyCode>>,
     mut frames: Local<u32>,
     mut exit: MessageWriter<AppExit>,
@@ -179,7 +97,7 @@ pub fn capture(
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk("target/scene.png"));
     }
-    if smoke && *frames > 150 {
+    if smoke && *frames > 150 && *frames <= 300 {
         *total += time.delta_secs();
     }
     if smoke && *frames == 300 {
@@ -187,6 +105,8 @@ pub fn capture(
             "Mean frame time over 150 frames: {} ms",
             *total * 1000. / 150.
         );
+    }
+    if smoke && *frames >= 300 && (!game.playback || game.replay.finished()) {
         exit.write(AppExit::Success);
     }
 }

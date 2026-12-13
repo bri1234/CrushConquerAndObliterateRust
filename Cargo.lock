@@ -1000,6 +1000,7 @@ dependencies = [
  "bevy_render",
  "bevy_shader",
  "bevy_shape",
+ "bevy_sprite_render",
  "bevy_transform",
  "bevy_utils",
  "bytemuck",
@@ -1160,6 +1161,8 @@ dependencies = [
  "bevy_time",
  "bevy_transform",
  "bevy_ui",
+ "bevy_ui_render",
+ "bevy_ui_widgets",
  "bevy_utils",
  "bevy_window",
  "bevy_winit",
@@ -2169,6 +2172,7 @@ name = "cco_game"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "cco_core",
 ]
 
 [[package]]

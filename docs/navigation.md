@@ -1,0 +1,69 @@
+# M3 maps, navigation and input
+
+## Battlefield format
+
+The [crossing recording](../fixtures/crossing.json) contains a standalone map
+in its map property. Extract that object to try an edited map independently.
+
+~~~powershell
+(Get-Content fixtures/crossing.json -Raw | ConvertFrom-Json).map |
+    ConvertTo-Json -Depth 10 | Set-Content -Encoding ascii target/map.json
+cargo run --locked -- --map target/map.json
+~~~
+
+Map version 1 has exactly 24 ASCII rows of 24 cells. Coordinates [x,y]
+start at the upper left of the minimap. Increasing x moves right on the
+minimap and along world X. Increasing y moves down and along world Z.
+
+| ID | Surface | Traversal |
+| --- | --- | --- |
+| . | Sand | Free unless occupied |
+| # | Rock | Blocked |
+| ~ | Water | Blocked |
+| o | Oil deposit | Reserved for later harvesting |
+
+Each base has owner, at and size. Its square extends right and down from
+the anchor. Each spawn has owner and at. Both owners (0 and 1) need at
+least one unit. Spawns and bases must be disjoint, on sand and inside the
+map. Spawn order assigns unit IDs starting at one. World::can_place checks
+the entire proposed square against terrain, buildings and live units.
+
+A navigation recording embeds this map or omits it to use the recording
+seed. Generation advances a wrapping 64-bit linear congruential generator
+once per row-major tile. The middle lanes stay open. Manual sessions embed
+the generated layout in their recordings. M2 recordings retain their
+original encoding and reference hashes.
+
+## Movement and sight
+
+The simulation runs at five ticks per second. Each scout takes at most one
+cardinal step per tick. The renderer interpolates between samples and rotates
+the scout's local negative Z axis toward its next cell. It never writes its
+floating-point position back into simulation state.
+
+Uniform-cost breadth-first search implements the equal-cost case of Dijkstra
+on this small grid. Neighbors are visited north, east, south, west. For an
+unreachable destination, choose the reachable cell with the least Manhattan
+distance to the goal, then the shortest route, then the lowest row-major index.
+Resolve units by ascending ID. An earlier unit can free a cell for a later
+one. Each accepted step reserves its new cell immediately. A group shares
+one target and spreads around occupied cells. An agent already at its best
+reachable fallback stops. A temporarily blocked choke point can require a
+new order. Weighted terrain, group flow fields and the C# congestion detour
+logic remain outside this small-map implementation.
+
+Each team sees an inclusive radius of six tiles around scouts and base
+centers. Explored cells retain dim terrain. Undiscovered cells reveal no
+terrain. Contacts are generated only for current sight. Enemy models,
+shadows and minimap markers disappear when contact is lost. Only friendly
+scouts are selectable. The minimap outline shows the projected camera bounds.
+
+## Verification
+
+Run the workspace tests and scripts/check-replays.ps1 from the repository root.
+The crossing tests check occupancy after every step, a four-scout arrival
+within one tile of the goal, a water target, a contested tile, visibility
+after restore, minimap pixels and deterministic generated map playback.
+The Bevy clock test compares every tick with direct simulation at simulated
+4, 24, 60 and 144 FPS. The actual graphical replay and the headless process
+also produced identical traces for all 35 ticks in the Windows debug build.

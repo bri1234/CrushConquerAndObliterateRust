@@ -87,6 +87,22 @@ impl Replay {
         Ok(Self { world, input })
     }
 
+    /// Start interactive play on a validated map and embed it in future recordings.
+    pub fn battlefield(map: crate::Map, seed: u64) -> Result<Self, Error> {
+        map.validate()?;
+        let mut world = World::initial(Scenario::Navigation, seed);
+        world.populate(map.clone());
+        let input = Input {
+            version: 1,
+            seed,
+            scenario: Scenario::Navigation,
+            ticks: 1_000_000,
+            commands: vec![],
+            map: Some(map),
+        };
+        Ok(Self { world, input })
+    }
+
     /// Start a manual session from the recording's initial battlefield.
     pub fn into_live(mut self) -> Self {
         self.input.commands.clear();
@@ -151,6 +167,11 @@ impl Replay {
     /// Export the sorted input for independent verification.
     pub fn recording(&self) -> Vec<u8> {
         serde_json::to_vec(&self.input).expect("recording is JSON representable")
+    }
+
+    /// True once all scheduled ticks have completed.
+    pub fn finished(&self) -> bool {
+        self.world.tick == self.input.ticks
     }
 
     /// Access the state without exposing mutation to clients.

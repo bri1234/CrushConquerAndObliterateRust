@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — In progress. See the [migration baseline](docs/baseline.md) for M0, the [rendering prototype](README.md) for M1 and the [simulation contract](docs/simulation.md) for M2.
+**Status** — In progress. See the [migration baseline](docs/baseline.md) for M0, the [rendering prototype](README.md) for M1 and the [simulation contract](docs/simulation.md) for M2 and [interactive navigation](docs/navigation.md) for M3.
 
 ## Goal and scope
 

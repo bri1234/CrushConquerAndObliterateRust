@@ -1,0 +1,180 @@
+//! Input conversion and local-only overlays.
+use crate::{Actor, Match, field};
+use bevy::prelude::*;
+use cco_core::Tile;
+
+/// Screen-aligned drag rectangle.
+#[derive(Component)]
+pub struct Marquee;
+
+/// State excluded from the simulation hash.
+#[derive(Resource, Default)]
+pub struct Controls {
+    pub center: Vec3,
+    pub selected: Vec<u32>,
+    drag: Option<Vec2>,
+    destination: Option<Tile>,
+}
+
+/// Map a logical cursor position inside the minimap back to a world tile.
+fn minimap(cursor: Vec2, height: f32) -> Option<Tile> {
+    let p = cursor - Vec2::new(field::PAD, height - field::PAD - field::RADAR);
+    if p.min_element() < 0. || p.max_element() >= field::RADAR {
+        return None;
+    }
+    let grid = p * (24. / field::RADAR);
+    Some(Tile(grid.x as u8, grid.y as u8))
+}
+
+/// Collect click or marquee hits among visible, locally owned units only.
+fn hits(points: &[(u32, Vec2)], start: Vec2, end: Vec2) -> Vec<u32> {
+    if start.distance(end) < 5. {
+        return points
+            .iter()
+            .filter(|(_, p)| p.distance(end) < 24.)
+            .min_by(|(_, a), (_, b)| a.distance_squared(end).total_cmp(&b.distance_squared(end)))
+            .map(|(id, _)| vec![*id])
+            .unwrap_or_default();
+    }
+    let rect = Rect::from_corners(start, end);
+    points
+        .iter()
+        .filter(|(_, p)| rect.contains(*p))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+/// Apply selection gestures or queue movement for the next fixed tick.
+#[allow(clippy::too_many_arguments)]
+pub fn input(
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    window: Single<&Window>,
+    keys: Res<ButtonInput<KeyCode>>,
+    buttons: Res<ButtonInput<MouseButton>>,
+    mut state: ResMut<Controls>,
+    mut game: ResMut<Match>,
+    models: Query<(&Actor, &Transform)>,
+    mut marquee: Single<&mut Node, With<Marquee>>,
+    mut gizmos: Gizmos,
+) {
+    let (cam, transform) = *camera;
+    let mut points = vec![];
+    for unit in game.replay.world().contacts(0).filter(|u| u.owner == 0) {
+        let Some((_, visual)) = models
+            .iter()
+            .find(|(a, _)| matches!(a,Actor::Scout(id) if *id==unit.id))
+        else {
+            continue;
+        };
+        if let Ok(screen) = cam.world_to_viewport(transform, visual.translation + Vec3::Y * 0.35) {
+            points.push((unit.id, screen));
+        }
+        if state.selected.contains(&unit.id) {
+            gizmos.circle(
+                Isometry3d::new(
+                    visual.translation + Vec3::Y * 0.04,
+                    Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                ),
+                0.54,
+                Color::srgb(0.35, 1., 0.33),
+            );
+        }
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        state.selected.clear();
+        state.drag = None;
+        state.destination = None;
+    }
+    if keys.just_pressed(KeyCode::F9)
+        && let Some(data) = game.replay.completed_recording()
+    {
+        match std::fs::write("target/last-match.json", data) {
+            Ok(()) => info!("Saved target/last-match.json"),
+            Err(err) => error!("Could not save replay: {err}"),
+        }
+    }
+    marquee.display = Display::None;
+    let Some(cursor) = window.cursor_position() else {
+        state.drag = None;
+        return;
+    };
+    let radar = minimap(cursor, window.height());
+    let ground = cam
+        .viewport_to_world(transform, cursor)
+        .ok()
+        .and_then(|r| r.plane_intersection_point(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)))
+        .and_then(field::tile);
+    let mut order = buttons.just_pressed(MouseButton::Right);
+    if buttons.just_pressed(MouseButton::Left) {
+        if let Some(t) = radar {
+            state.center = field::position(t);
+        } else {
+            state.drag = Some(cursor);
+        }
+    }
+    if let Some(start) = state.drag {
+        let rect = Rect::from_corners(start, cursor);
+        if buttons.just_released(MouseButton::Left) {
+            state.drag = None;
+            let ids = hits(&points, start, cursor);
+            let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+            if ids.is_empty()
+                && start.distance(cursor) < 5.
+                && !state.selected.is_empty()
+                && radar.is_none()
+            {
+                order = true;
+            } else {
+                if !shift {
+                    state.selected.clear();
+                }
+                for id in ids {
+                    if !state.selected.contains(&id) {
+                        state.selected.push(id);
+                    } else if shift && start.distance(cursor) < 5. {
+                        state.selected.retain(|n| *n != id);
+                    }
+                }
+            }
+        } else if start.distance(cursor) >= 5. {
+            marquee.display = Display::Flex;
+            marquee.left = px(rect.min.x);
+            marquee.top = px(rect.min.y);
+            marquee.width = px(rect.width());
+            marquee.height = px(rect.height());
+        }
+    }
+    if order
+        && !game.playback
+        && !state.selected.is_empty()
+        && let Some(t) = radar.or(ground)
+    {
+        game.replay.move_group(&state.selected, t);
+        state.destination = Some(t);
+    }
+    if let Some(t) = state.destination
+        && !state.selected.is_empty()
+    {
+        gizmos.circle(
+            Isometry3d::new(
+                field::position(t) + Vec3::Y * 0.03,
+                Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+            ),
+            0.39,
+            Color::srgb(1., 0.9, 0.28),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn click_box_and_radar_boundaries() {
+        let points = [(1, Vec2::splat(21.)), (2, Vec2::splat(40.))];
+        assert_eq!(hits(&points, Vec2::splat(39.), Vec2::splat(39.)), vec![2]);
+        assert_eq!(hits(&points, Vec2::splat(50.), Vec2::ZERO), vec![1, 2]);
+        assert_eq!(minimap(Vec2::new(18., 534.), 720.), Some(Tile(0, 0)));
+        assert_eq!(minimap(Vec2::new(186., 534.), 720.), None);
+    }
+}

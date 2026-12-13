@@ -5,4 +5,5 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["3d"] }
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui"] }
+cco_core = { path = "../cco_core" }
