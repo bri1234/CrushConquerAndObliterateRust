@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "seed": 9,
+  "scenario": "collection",
+  "ticks": 3,
+  "commands": [
+    {"tick":0,"player":0,"sequence":0,"order":"load"},
+    {"tick":0,"player":0,"sequence":1,"order":{"move":{"unit":1,"to":[2,1]}}},
+    {"tick":1,"player":0,"sequence":2,"order":"deliver"}
+  ]
+}

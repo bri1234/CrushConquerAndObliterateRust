@@ -1,0 +1,82 @@
+//! Deterministic simulation with no renderer, wall clock or platform input.
+mod replay;
+mod world;
+
+pub use replay::{Error, Replay};
+use serde::{Deserialize, Serialize};
+pub use world::{Event, World};
+
+/// One tile in signed 32.32 units.
+const ONE: i64 = 1 << 32;
+/// Width and height of each independent M0 test map.
+const SIZE: u8 = 12;
+
+/// A tile coordinate in the input stream, validated before execution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Tile(u8, u8);
+
+impl Tile {
+    /// Check both axes before converting to world coordinates.
+    fn valid(self) -> bool {
+        self.0 < SIZE && self.1 < SIZE
+    }
+}
+
+/// Signed 32.32 world position in tiles. Only whole tiles are used in M2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Position(i64, i64);
+
+impl From<Tile> for Position {
+    fn from(tile: Tile) -> Self {
+        Self(i64::from(tile.0) * ONE, i64::from(tile.1) * ONE)
+    }
+}
+
+impl Position {
+    /// Floor to the containing tile. Valid world positions are nonnegative.
+    fn tile(self) -> Tile {
+        Tile((self.0 >> 32) as u8, (self.1 >> 32) as u8)
+    }
+
+    /// Take one bounded cardinal step, resolving the X axis first.
+    fn step(self, goal: Tile) -> Self {
+        let target = Self::from(goal);
+        if self.0 != target.0 {
+            Self(self.0 + (target.0 - self.0).signum() * ONE, self.1)
+        } else {
+            Self(self.0, self.1 + (target.1 - self.1).signum() * ONE)
+        }
+    }
+}
+
+/// Isolated, synthetic rulesets for the five M0 baseline cases.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Scenario {
+    Movement,
+    Construction,
+    Collection,
+    Combat,
+    Visibility,
+}
+
+/// A single scheduled order. Sequence numbers are unique per player and tick.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Command {
+    tick: u32,
+    player: u8,
+    sequence: u32,
+    order: Order,
+}
+
+/// Player intentions. Hits are synthetic test inputs for damage accounting.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum Order {
+    Move { unit: u32, to: Tile },
+    Build { at: Tile },
+    Load,
+    Deliver,
+    Hit { target: u32 },
+}

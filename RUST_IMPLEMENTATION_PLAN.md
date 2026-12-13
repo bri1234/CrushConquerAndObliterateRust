@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — In progress. See the [migration baseline](docs/baseline.md) for M0.
+**Status** — In progress. See the [migration baseline](docs/baseline.md) for M0, the [rendering prototype](README.md) for M1 and the [simulation contract](docs/simulation.md) for M2.
 
 ## Goal and scope
 
@@ -204,4 +204,3 @@ other available faction. No renderer changes are required for ordinary new model
   failures. Run a separate headless build and test without legacy assets.
 - Mark a milestone complete only when its exit criteria are demonstrated and
   the relevant English documentation, test evidence and known limitations are current.
-

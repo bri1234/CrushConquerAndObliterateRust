@@ -1,7 +1,7 @@
 # CrushConquerAndObliterate Rust
 
 Series 9 rendering prototype. See the [roadmap](RUST_IMPLEMENTATION_PLAN.md)
-and [migration baseline](docs/baseline.md). Simulation starts in M2.
+and [migration baseline](docs/baseline.md). The [M2 headless simulation](docs/simulation.md) runs independently of the renderer.
 
 ![Two Series 9 teams with animated aircraft and turbines](docs/series9.png)
 
@@ -38,6 +38,10 @@ animation active. The Windows debug run averaged 26.98 ms per frame over the
 last 150 frames at 2880 × 1620 on an RTX 4060 Laptop GPU using Vulkan.
 This includes screenshot work. Repeat in release mode for performance decisions.
 A separate machine without the legacy installation remains to be tested.
+
+## Headless simulation
+
+Run `cargo run --locked -p cco_headless -- fixtures/movement.json` to print the three tick hashes. See the [simulation contract](docs/simulation.md) for checkpoint and replay commands.
 
 ## Development checks
 

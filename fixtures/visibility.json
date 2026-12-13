@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "seed": 9,
+  "scenario": "visibility",
+  "ticks": 3,
+  "commands": [
+    {"tick":0,"player":1,"sequence":0,"order":{"move":{"unit":2,"to":[5,2]}}}
+  ]
+}

@@ -1,0 +1,85 @@
+# M2 simulation contract
+
+The headless runner executes the five independent [baseline scenarios](baseline.md).
+Use a fresh destination filename for each checkpoint. The runner refuses to
+overwrite files. Run these commands from the workspace root.
+
+~~~powershell
+cargo run --locked -p cco_headless -- fixtures/movement.json
+cargo run --locked -p cco_headless -- fixtures/movement.json --save-at 1 target/step1.json
+cargo run --locked -p cco_headless --release -- fixtures/movement.json --resume target/step1.json
+~~~
+
+Each output row contains the completed tick count, a 16-digit hexadecimal state
+hash and a diagnostic event list. The event text is for humans. Only the JSON
+documents and hash encoding have a versioned contract. The first run prints
+
+~~~text
+1 65226fb24aeafa56 []
+2 efe93b3f0ecfcaef []
+3 2e71936fd7e54c1c []
+~~~
+
+The second run stops after the first row. The third prints the last two rows.
+A save at zero captures the starting state. A save at the duration is terminal.
+
+## Input and execution
+
+See [movement.json](../fixtures/movement.json) for a complete recording.
+Version 1 accepts a u64 seed, a scenario name, 1 to 1,000,000 ticks and an
+array of orders. The CLI accepts documents up to 16 MiB. The seed belongs to
+state and is reserved for future systems. These fixtures use no randomness.
+Any future random stream must specify its algorithm and checkpoint its state.
+
+1. Parse the entire schedule. Reject unknown fields, players outside 0 and 1,
+   commands outside the duration and duplicate (tick, player, sequence) keys.
+2. Start at tick index zero. One call to Replay::step advances one logical
+   tick regardless of host timing. Empty batches advance movement too.
+3. Apply commands in ascending player ID and sequence order, as in the C#
+   LockstepGameState. Check current preconditions before each command, as in
+   GameCommandExecutor. Reject illegal orders individually and emit Rejected.
+   The last valid move for a unit in the batch determines its destination.
+4. Advance units in creation order. IDs start at one and are never reused.
+   Removal preserves relative order. Construction currently records occupied
+   squares in placement order without allocating full building entities.
+5. Increment the completed tick count. Return events to the caller. The state
+   contains no frame times, rendering data or transient events.
+
+## Numeric rules and scope
+
+Like Fixed64 and FixedVector2, positions use two signed 32.32 components.
+The unit is one tile. Conversion floors by arithmetic right shift. Inputs
+must be whole tiles on a 12 by 12 map. Restore validates raw coordinates,
+including the low bits. One step adds or subtracts exactly one tile on X,
+then on Y once X matches. The coordinate bounds keep all intermediate
+differences within i64. Damage saturates at zero. Budget checks precede
+debits, resource transfers conserve 14 units, and the duration bounds ticks.
+No operation depends on build-specific overflow behavior.
+
+The [fixture files](../fixtures) exercise independent rules. Only player zero
+builds and operates the tanker. The deposit is at (1,1) and the depot is at
+(2,1). The combat fixture accepts a synthetic hit on an opposing target.
+Visibility is an inclusive radius query. Pathfinding, collision resolution,
+persistent visibility, authored balance and live client integration belong
+to later milestones. These are independent domain expectations, not C# traces.
+
+## Encoding and verification
+
+State hashes use compact UTF-8 JSON for the pair [version, world], with
+struct fields serialized in declaration order. The representation uses
+integers, fixed enum spellings and ordered arrays. SHA-256 is truncated to
+the first eight bytes interpreted as little endian, following GameStateHasher.
+Rust uses its own schema. Changes to field order or semantics require a
+version review and an explanation for changed regression values.
+
+A checkpoint contains the version, SHA-256 of the entire sorted input, the
+full SHA-256 of [version, input digest, world] and the world itself. Even
+future commands must match. Restore checks both digests, identity, tick
+range and bounded state before replacing the current world. Checksums detect
+accidental changes. They do not authenticate the source of a save.
+
+Run `cargo test --locked -p cco_core` for rule checks, malformed input,
+all 15 reference hashes and all 20 checkpoint boundaries. On Windows,
+`./scripts/check-replays.ps1` compares debug and release processes, resumes
+debug saves in release and checks the dependency tree for Bevy and wgpu.
+The headless CI job runs separately from graphics builds.

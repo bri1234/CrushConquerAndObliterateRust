@@ -1,0 +1,241 @@
+//! Authoritative state and deterministic transitions for the baseline scenarios.
+use super::{Command, Order, Position, SIZE, Scenario, Tile};
+use serde::{Deserialize, Serialize};
+
+/// A stable unit identity with an optional movement destination.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Unit {
+    id: u32,
+    owner: u8,
+    position: Position,
+    goal: Option<Tile>,
+    health: u8,
+}
+
+/// Outcomes from the last transition. Events are external to authoritative state.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The order was illegal when its turn came.
+    Rejected { player: u8, sequence: u32 },
+    /// A target was removed during this tick.
+    Destroyed(u32),
+}
+
+/// State at a tick boundary. Collections retain creation order.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct World {
+    pub(super) seed: u64,
+    pub(super) scenario: Scenario,
+    pub(super) tick: u32,
+    units: Vec<Unit>,
+    buildings: Vec<Tile>,
+    credits: u16,
+    deposit: u8,
+    cargo: u8,
+    delivered: u8,
+}
+
+impl World {
+    /// Spawn the independent M0 fixtures with stable IDs starting at one.
+    pub(super) fn initial(scenario: Scenario, seed: u64) -> Self {
+        let mut world = Self {
+            seed,
+            scenario,
+            tick: 0,
+            units: vec![],
+            buildings: vec![],
+            credits: 100,
+            deposit: if scenario == Scenario::Collection {
+                14
+            } else {
+                0
+            },
+            cargo: 0,
+            delivered: 0,
+        };
+        let mut spawn = |id, owner, at: Tile| {
+            world.units.push(Unit {
+                id,
+                owner,
+                position: at.into(),
+                goal: None,
+                health: 10,
+            })
+        };
+        match scenario {
+            Scenario::Movement | Scenario::Collection => spawn(1, 0, Tile(1, 1)),
+            Scenario::Visibility => {
+                spawn(1, 0, Tile(2, 2));
+                spawn(2, 1, Tile(4, 2));
+            }
+            Scenario::Combat => spawn(1, 1, Tile(3, 3)),
+            Scenario::Construction => {}
+        }
+        world
+    }
+
+    /// Index of the next command batch, starting at zero.
+    pub fn tick(&self) -> u32 {
+        self.tick
+    }
+
+    /// Current tile of a live unit.
+    pub fn tile(&self, id: u32) -> Option<(u8, u8)> {
+        let Tile(x, y) = self.units.iter().find(|u| u.id == id)?.position.tile();
+        Some((x, y))
+    }
+
+    /// Remaining health, or None after removal.
+    pub fn health(&self, id: u32) -> Option<u8> {
+        self.units.iter().find(|u| u.id == id).map(|u| u.health)
+    }
+
+    /// Remaining construction budget and number of successful placements.
+    pub fn construction(&self) -> (u16, usize) {
+        (self.credits, self.buildings.len())
+    }
+
+    /// Remaining deposit, carried amount and delivered amount.
+    pub fn resources(&self) -> (u8, u8, u8) {
+        (self.deposit, self.cargo, self.delivered)
+    }
+
+    /// Inclusive two-tile Euclidean sight for the baseline scout.
+    pub fn visible(&self, observer: u32, target: u32) -> bool {
+        let (Some((x, y)), Some((a, b))) = (self.tile(observer), self.tile(target)) else {
+            return false;
+        };
+        u16::from(x.abs_diff(a)).pow(2) + u16::from(y.abs_diff(b)).pow(2) <= 4
+    }
+
+    /// Apply a sorted batch, then advance movement in stable entity order.
+    pub(super) fn advance(&mut self, commands: &[Command]) -> Vec<Event> {
+        let mut events = vec![];
+        for command in commands {
+            if !self.execute(command, &mut events) {
+                events.push(Event::Rejected {
+                    player: command.player,
+                    sequence: command.sequence,
+                });
+            }
+        }
+        for unit in &mut self.units {
+            if let Some(goal) = unit.goal {
+                unit.position = unit.position.step(goal);
+                if unit.position.tile() == goal {
+                    unit.goal = None;
+                }
+            }
+        }
+        self.tick += 1;
+        events
+    }
+
+    /// Check ownership and live state immediately before each mutation.
+    fn execute(&mut self, command: &Command, events: &mut Vec<Event>) -> bool {
+        let player = command.player;
+        match command.order {
+            Order::Move { unit, to }
+                if to.valid()
+                    && matches!(
+                        self.scenario,
+                        Scenario::Movement | Scenario::Visibility | Scenario::Collection
+                    ) =>
+            {
+                let Some(actor) = self
+                    .units
+                    .iter_mut()
+                    .find(|u| u.id == unit && u.owner == player)
+                else {
+                    return false;
+                };
+                actor.goal = Some(to);
+            }
+            Order::Build { at }
+                if player == 0
+                    && self.scenario == Scenario::Construction
+                    && self.credits >= 40
+                    && at.0 < SIZE - 1
+                    && at.1 < SIZE - 1
+                    && !self
+                        .buildings
+                        .iter()
+                        .any(|b| b.0.abs_diff(at.0) < 2 && b.1.abs_diff(at.1) < 2) =>
+            {
+                self.credits -= 40;
+                self.buildings.push(at);
+            }
+            Order::Load
+                if self.scenario == Scenario::Collection
+                    && player == 0
+                    && self.tile(1) == Some((1, 1)) =>
+            {
+                let amount = self.deposit.min(10 - self.cargo);
+                if amount == 0 {
+                    return false;
+                }
+                self.deposit -= amount;
+                self.cargo += amount;
+            }
+            Order::Deliver
+                if self.scenario == Scenario::Collection
+                    && player == 0
+                    && self.tile(1) == Some((2, 1))
+                    && self.cargo > 0 =>
+            {
+                self.delivered += self.cargo;
+                self.cargo = 0;
+            }
+            Order::Hit { target } if self.scenario == Scenario::Combat && player == 0 => {
+                let Some(i) = self
+                    .units
+                    .iter()
+                    .position(|u| u.id == target && u.owner != player)
+                else {
+                    return false;
+                };
+                let unit = &mut self.units[i];
+                unit.health = unit.health.saturating_sub(4);
+                if unit.health == 0 {
+                    self.units.remove(i);
+                    events.push(Event::Destroyed(target));
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+impl World {
+    /// Validate bounded arithmetic and identity invariants before restoring a save.
+    pub(super) fn valid(&self) -> bool {
+        let initial = Self::initial(self.scenario, self.seed);
+        let count_ok = self.units.len() == initial.units.len()
+            || (self.scenario == Scenario::Combat && self.units.is_empty());
+        count_ok
+            && self.units.iter().zip(initial.units).all(|(u, expected)| {
+                let tile = u.position.tile();
+                u.id == expected.id
+                    && u.owner == expected.owner
+                    && (1..=10).contains(&u.health)
+                    && tile.valid()
+                    && Position::from(tile) == u.position
+                    && u.goal.is_none_or(Tile::valid)
+            })
+            && self.buildings.len() <= 2
+            && usize::from(self.credits) + 40 * self.buildings.len() == 100
+            && self.buildings.iter().enumerate().all(|(i, b)| {
+                b.0 < SIZE - 1
+                    && b.1 < SIZE - 1
+                    && self.buildings[..i]
+                        .iter()
+                        .all(|a| a.0.abs_diff(b.0) >= 2 || a.1.abs_diff(b.1) >= 2)
+            })
+            && self.cargo <= 10
+            && u16::from(self.deposit) + u16::from(self.cargo) + u16::from(self.delivered)
+                == u16::from(initial.deposit)
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "seed": 9,
+  "scenario": "construction",
+  "ticks": 3,
+  "commands": [
+    {"tick":0,"player":0,"sequence":0,"order":{"build":{"at":[2,2]}}},
+    {"tick":0,"player":0,"sequence":1,"order":{"build":{"at":[3,3]}}}
+  ]
+}
