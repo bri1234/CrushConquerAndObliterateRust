@@ -2,6 +2,7 @@
 mod compatibility;
 pub(crate) mod domain;
 pub(crate) mod formation;
+mod motion;
 pub(crate) mod navigation;
 mod orders;
 pub(crate) mod placement;
@@ -21,6 +22,9 @@ struct Unit {
     #[serde(skip)]
     kind: UnitKind,
     position: Position,
+    /// Holds the source and destination until the second half-step commits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    crossing: Option<motion::Crossing>,
     goal: Option<Tile>,
     /// Remaining blocked steps for a formation order. Legacy moves stop immediately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -112,6 +116,7 @@ impl World {
                 owner: PlayerId::try_from(owner).expect("known baseline owner"),
                 kind: UnitKind::Scout,
                 position: at.into(),
+                crossing: None,
                 goal: None,
                 retries: None,
                 pending: Default::default(),
@@ -155,7 +160,7 @@ impl World {
 
     /// Current tile of a live unit.
     pub fn tile(&self, id: u32) -> Option<(u8, u8)> {
-        let Tile(x, y) = self.unit(UnitId(id))?.position.tile();
+        let Tile(x, y) = self.unit(UnitId(id))?.cell();
         Some((x, y))
     }
 
@@ -329,6 +334,7 @@ impl World {
                     && (1..=10).contains(&u.health.0)
                     && tile.valid()
                     && Position::from(tile) == u.position
+                    && u.crossing.is_none()
                     && u.flight.is_none()
                     && u.boarding.is_none()
                     && u.pending.is_empty()

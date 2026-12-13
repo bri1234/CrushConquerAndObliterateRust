@@ -192,10 +192,7 @@ impl World {
         let clear = |t: Tile| {
             self.fog(p, t) == Fog::Visible
                 && !starts.contains(&t)
-                && !self
-                    .units
-                    .iter()
-                    .any(|u| !u.airborne() && u.position.tile() == t)
+                && !self.units.iter().any(|u| u.occupies(t))
         };
         for t in square(at, size) {
             if !clear(t)

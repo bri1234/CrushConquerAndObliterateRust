@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M18 and M19 are complete. See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M20 is complete. See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -364,32 +364,57 @@ water with a Scout. The [package check](scripts/verify-release.ps1) verifies
 boarding, delivery and the final tick. Core and loopback tests exercise
 checkpoint recovery and remote commands. See [evidence](docs/verification.md).
 
-### M18 � Support rectangular battlefields
+### M18 — Support rectangular battlefields
 
 - Derive grid dimensions from validated rows and use them throughout
   simulation, AI, rendering, editor tools, replays and network validation.
 - Keep the original Basin, seeded river maps and their recordings stable.
   Offer a reproducible rectangular generator.
 
-**Exit criteria** � Exercise wide and tall maps, edge coordinates, both
+**Exit criteria** — Exercise wide and tall maps, edge coordinates, both
 economies, camera and radar mapping, checkpoint restoration and remote orders.
 See [rectangular battlefields](docs/arenas.md#rectangular-battlefields).
 
-### M19 � Play imported terrain layouts
+### M19 — Play imported terrain layouts
 
 - Resolve a two-player skirmish from an offline version 2 landscape without
   changing the source, loading legacy graphics or requiring a campaign script.
 - Support local AI, network, editor playtesting and self-contained playback.
 
-**Exit criteria** � Check the available single-player and multiplayer layouts
+**Exit criteria** — Check the available single-player and multiplayer layouts
 for valid starting sites, economy and connected ground routes. Test synthetic
 documents in CI and keep local conversions outside the repository.
 
-**Verification** � [Layout checks](scripts/check-layouts.ps1) ran a full AI
+**Verification** — [Layout checks](scripts/check-layouts.ps1) ran a full AI
 duel on each of the 66 local layouts. Both sides delivered oil in every
 match. The two-client check used a source layout and its resolved scenario
 on opposite peers. [Verification notes](docs/verification.md#m18-and-m19)
 include the results and limits. Campaign objectives remain outside this scope.
+
+### M20 — Move units through subcells
+
+- Advance ground positions in deterministic fixed-point increments and
+  reserve in-progress crossings. Share four slots between friendly small
+  units while vehicles keep a full footprint.
+- Expose exact positions to the renderer. Preserve historical replays
+  and verify checkpoint recovery, formation orders and multiplayer.
+
+**Exit criteria** — Exercise shared destinations, contested cells, queues,
+stops and recovery mid-step. Confirm old recordings and new lockstep games.
+
+**Result** — Ruleset 3 uses two ticks per edge and four friendly SysTech
+slots. [Verification](docs/verification.md#m20) covers the new results.
+Older recordings retain their original timing.
+
+### M21 — Extend terrain rendering and support custom textures
+
+- Give native maps and imported surfaces consistent ground materials,
+  transitions and readable landmarks. Keep fog and traversal independent.
+- Allow original project artwork to override generated materials without
+  editing maps, recordings or simulation code.
+
+**Exit criteria** — Verify rendering on both map families, optional texture
+loading, fallback behavior, fog and the standalone build.
 
 ## Engineering and documentation standards
 

@@ -117,7 +117,13 @@ fn arena_fixture_resumes_during_a_delivery_and_finishes_at_the_shifted_hq() {
         [Faction::Survivors, Faction::Mutants],
     )
     .unwrap();
-    assert_eq!(log.commands, bytes.as_slice());
+    assert_eq!(
+        log.commands,
+        include_bytes!("../../../fixtures/v4-arena42.json").as_slice()
+    );
+    assert_eq!(log.result.hash, "ad39514318e16940");
+    // Historical v3 recordings still use one step per tick.
+
     let mut game = Replay::parse(bytes).unwrap();
     for _ in 0..27 {
         game.step().unwrap();

@@ -20,6 +20,8 @@ pub struct Contact {
     pub id: u32,
     pub owner: u8,
     pub at: Tile,
+    /// Offset from the occupied tile center in signed eighths of a tile.
+    pub offset: [i8; 2],
 }
 
 /// Persistent map and two independent exploration histories.
@@ -28,6 +30,8 @@ pub struct Contact {
 pub(super) struct Field {
     pub(super) map: Map,
     fog: [Vec<Fog>; 2],
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) subcells: bool,
 }
 
 /// Find the first step of a shortest route. If the destination is blocked,
@@ -102,7 +106,7 @@ impl Field {
             reveal(
                 self.map.grid(),
                 &mut self.fog[unit.owner as usize],
-                unit.position.tile(),
+                unit.cell(),
                 6,
             );
         }
@@ -110,6 +114,11 @@ impl Field {
 
     /// Resolve steps in ID order, immediately reserving each accepted tile.
     pub(super) fn advance(&mut self, units: &mut [Unit], reserved: &[Tile]) {
+        if self.subcells {
+            self.advance_subcells(units, reserved);
+            self.update(units);
+            return;
+        }
         if !units.iter().any(|u| u.goal.is_some()) {
             return;
         }
@@ -120,7 +129,7 @@ impl Field {
         }
         for u in units.iter() {
             if !u.airborne() {
-                occupied[u.position.tile().index(grid)] = true;
+                occupied[u.cell().index(grid)] = true;
             }
         }
         // All actors move serially. The same allocation serves every search.
@@ -130,7 +139,7 @@ impl Field {
                 continue;
             }
             let Some(goal) = u.goal else { continue };
-            let start = u.position.tile();
+            let start = u.cell();
             occupied[start.index(grid)] = false;
             let next = route(grid, start, goal, &occupied, &mut frontier);
             occupied[next.index(grid)] = true;
@@ -142,6 +151,18 @@ impl Field {
 }
 
 impl World {
+    /// Only newly created games and recordings using ruleset 3 opt in.
+    pub(crate) fn set_subcells(&mut self, enabled: bool) {
+        if let Some(field) = &mut self.field {
+            field.subcells = enabled;
+        }
+    }
+
+    /// Whether this match supports four SysTech slots per cell.
+    pub fn subcells(&self) -> bool {
+        self.field.as_ref().is_some_and(|f| f.subcells)
+    }
+
     /// Bind an already validated map and initialize both players' views.
     pub(crate) fn populate(&mut self, map: Map) {
         self.units = map
@@ -153,6 +174,7 @@ impl World {
                 owner: PlayerId::try_from(s.owner).expect("validated map owner"),
                 kind: UnitKind::Scout,
                 position: s.at.into(),
+                crossing: None,
                 goal: None,
                 retries: None,
                 pending: Default::default(),
@@ -164,6 +186,7 @@ impl World {
         let grid = map.grid();
         let mut field = Field {
             map,
+            subcells: false,
             fog: std::array::from_fn(|_| vec![Fog::Unknown; grid.area()]),
         };
         field.update(&self.units);
@@ -176,7 +199,8 @@ impl World {
             return false;
         };
         let grid = expected.map.grid();
-        if field.map != expected.map
+        if field.subcells != expected.subcells
+            || field.map != expected.map
             || self.units.len() != expected.map.spawns().len()
             || field.fog.iter().any(|g| g.len() != grid.area())
         {
@@ -184,7 +208,7 @@ impl World {
         }
         let mut occupied = vec![false; grid.area()];
         for (u, s) in self.units.iter().zip(&original.units) {
-            let at = u.position.tile();
+            let at = u.cell();
             if u.owner != s.owner
                 || u.id != s.id
                 || u.flight.is_some()
@@ -192,7 +216,7 @@ impl World {
                 || !u.valid_route(grid)
                 || u.health != Health(10)
                 || !field.map.passable(at)
-                || u.position != at.into()
+                || !u.valid_crossing(field, &mut occupied)
                 || std::mem::replace(&mut occupied[at.index(grid)], true)
             {
                 return false;
@@ -200,6 +224,7 @@ impl World {
         }
         let mut check = Field {
             map: field.map.clone(),
+            subcells: field.subcells,
             fog: field.fog.clone(),
         };
         check.update(&self.units);
@@ -228,13 +253,14 @@ impl World {
     /// Shared source of visible contacts for rendering, input and radar.
     pub fn contacts(&self, player: u8) -> impl Iterator<Item = Contact> + '_ {
         self.units.iter().filter_map(move |u| {
-            let at = u.position.tile();
+            let at = u.cell();
             (self.fog(player, at) == Fog::Visible).then_some(Contact {
                 id: u.id.0,
                 owner: u.owner.into(),
                 kind: u.kind,
                 airborne: u.airborne(),
                 at,
+                offset: u.offset(),
             })
         })
     }
@@ -258,6 +284,6 @@ impl World {
             && !self
                 .units
                 .iter()
-                .any(|u| !u.airborne() && u.position.tile().within(at, size))
+                .any(|u| u.ground_cells().any(|t| t.within(at, size)))
     }
 }

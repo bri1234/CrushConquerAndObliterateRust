@@ -107,7 +107,7 @@ fn glider_commands_reject_foreign_units_and_replacement_cancels_unloading() {
                 carrier: 3,
             },
         );
-        for _ in 0..4 {
+        for _ in 0..6 {
             r.step().unwrap();
         }
         assert_eq!(r.world().flight(0, 3).unwrap().used(), 3);

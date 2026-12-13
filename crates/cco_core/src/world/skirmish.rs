@@ -317,6 +317,7 @@ mod tests {
             owner: PlayerId::Blue,
             kind: UnitKind::SysTech,
             position: Tile(8, 11).into(),
+            crossing: None,
             goal: None,
             retries: None,
             pending: Default::default(),

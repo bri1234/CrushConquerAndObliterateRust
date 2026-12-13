@@ -67,5 +67,8 @@ fn blocked_leg_expires_before_the_next_leg_moves() {
     assert_eq!(game.world().tile(1), Some((9, 10)));
     assert_eq!(game.world().waypoints(0, 1).count(), 1);
     game.step().unwrap();
+    let scout = game.world().contacts(0).find(|u| u.id == 1).unwrap();
+    assert_eq!(scout.offset, [4, 0]);
+    game.step().unwrap();
     assert_eq!(game.world().tile(1), Some((10, 10)));
 }

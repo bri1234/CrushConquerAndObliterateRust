@@ -7,7 +7,7 @@ impl BattleTick<'_> {
         let battle = &mut *self.battle;
         let mut hits = vec![0u16; self.units.len()];
         for actor in self.units.iter() {
-            let at = actor.position.tile();
+            let at = actor.cell();
             let role = actor.kind.into();
             let amount = battle.sides[actor.owner as usize]
                 .faction
@@ -22,12 +22,12 @@ impl BattleTick<'_> {
                 .iter()
                 .enumerate()
                 .filter(|(_, u)| u.owner == enemy)
-                .map(|(i, u)| (at.distance(u.position.tile()), u.id, i))
+                .map(|(i, u)| (at.distance(u.cell()), u.id, i))
                 .filter(|(d, _, _)| *d <= 3)
                 .min();
             if let Some((_, _, i)) = target {
                 hits[i] += amount;
-                events.push(Event::Impact(at, self.units[i].position.tile()));
+                events.push(Event::Impact(at, self.units[i].cell()));
             } else if at.distance(battle.layout.home(enemy.into())) <= 4 {
                 let hp = &mut battle.sides[enemy as usize].hq;
                 *hp = hp.saturating_sub(amount);
@@ -39,7 +39,7 @@ impl BattleTick<'_> {
             if u.health.0 == 0 {
                 let side = &mut battle.sides[u.owner as usize];
                 side.credits.0 += side.faction.salvage(side.built(Product::Factory));
-                events.push(Event::Blast(u.position.tile()));
+                events.push(Event::Blast(u.cell()));
                 events.push(Event::Destroyed(u.id.0));
                 if let Some(flight) = &u.flight {
                     events.extend(flight.passenger_ids().map(Event::Destroyed));

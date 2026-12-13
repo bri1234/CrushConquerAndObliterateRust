@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(sample(&radar, 15, 11), [255, 65, 41]);
         assert_eq!(sample(&radar, 19, 15), [9, 15, 23]);
         game.move_group(&[1, 2, 3, 4], Tile(4, 5));
-        for _ in 0..12 {
+        for _ in 0..24 {
             game.step().unwrap();
         }
         draw_radar(game.world(), &Controls::default(), &mut radar, 0, false);

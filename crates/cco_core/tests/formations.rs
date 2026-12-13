@@ -53,7 +53,7 @@ fn a_moving_blocker_does_not_cancel_the_followers_order() {
     assert_eq!(r.world().tile(1), Some((1, 10)));
     let mut saved = Replay::parse(&r.recording()).unwrap();
     saved.restore(&r.snapshot()).unwrap();
-    for _ in 0..16 {
+    for _ in 0..30 {
         r.step().unwrap();
         saved.step().unwrap();
         let positions = [1, 2, 3].map(|id| r.world().tile(id).unwrap().0);
@@ -118,4 +118,39 @@ fn single_order_handles_blocked_and_occupied_destinations() {
     assert_eq!(go(Tile(13, 10)), [(3, Tile(13, 10))]);
     assert_eq!(go(Tile(13, 9)), [(3, Tile(13, 10))]);
     assert_eq!(go(Tile(2, 10)), [(3, Tile(3, 10))]);
+}
+
+#[test]
+fn stops_and_redirects_honor_a_committed_crossing_after_restore() {
+    let mut r = drill(false);
+    r.march(0, &[(3, Tile(6, 10))]);
+    r.step().unwrap();
+    let w = r.world();
+    assert_eq!(w.contacts(0).find(|u| u.id == 3).unwrap().offset, [4, 0]);
+    assert!(!w.can_place(Tile(3, 10), 1));
+    assert!(!w.can_place(Tile(4, 10), 1));
+    let mut saved = Replay::parse(&r.recording()).unwrap();
+    saved.restore(&r.snapshot()).unwrap();
+    saved.stop(0, &[3]);
+    r.march(0, &[(3, Tile(3, 10))]);
+    for game in [&mut saved, &mut r] {
+        game.step().unwrap();
+        assert_eq!(game.world().tile(3), Some((4, 10)));
+        assert!(game.world().can_place(Tile(3, 10), 1));
+        game.step().unwrap();
+        game.step().unwrap();
+    }
+    assert_eq!(saved.world().tile(3), Some((4, 10)));
+    assert_eq!(r.world().tile(3), Some((3, 10)));
+}
+
+#[test]
+fn vehicles_cannot_exchange_places_in_a_lane() {
+    let mut r = drill(true);
+    r.march(0, &[(1, Tile(2, 10)), (2, Tile(1, 10))]);
+    for _ in 0..14 {
+        r.step().unwrap();
+        assert_eq!(r.world().tile(1), Some((1, 10)));
+        assert_eq!(r.world().tile(2), Some((2, 10)));
+    }
 }

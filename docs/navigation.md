@@ -40,8 +40,22 @@ original encoding and reference hashes.
 
 ## Movement and sight
 
-The simulation runs at five ticks per second. Each scout takes at most one
-cardinal step per tick. The renderer interpolates between samples and rotates
+The simulation runs at five ticks per second. A ground unit takes two ticks per
+cardinal step in new games. At the midpoint it reserves both cells for
+construction, production and landing. A following unit may start moving
+into the vacated cell on the arrival tick. Halt and replacement orders
+clear pending legs immediately and let the current edge finish. Combat
+and sight use the last reached cell. Gliders and the automatic oil route
+retain their original timing.
+
+In compact formation, a group of SysTechs can share a destination with
+friendly SysTechs. The four quarter-tile offsets follow the reference
+order of northwest, southeast, northeast and southwest. The fifth unit
+spills into a neighboring cell. Line, column and mixed ground selections
+still spread out. Vehicles and opponents cannot take a free quadrant.
+Only the destination can be shared during pathfinding.
+
+The renderer interpolates between samples and rotates
 the scout's local negative Z axis toward its next cell. It never writes its
 floating-point position back into simulation state.
 
@@ -54,7 +68,7 @@ one. Each accepted step reserves its new cell immediately. Legacy replay moves s
 slots. Press **F** during play to cycle compact, line and column. The axes
 follow the minimap. Right-click to send the selection. Yellow rings mark the
 individual destinations. The planner excludes occupied visible cells and
-reserved sites, computes cardinal reachability and assigns unique slots in
+reserved sites, computes cardinal reachability and assigns slots in
 stable order. A pairwise pass reduces crossing paths. If a unit cannot take
 a step, it retries up to twelve blocked ticks. The budget belongs to that
 order and survives checkpoint recovery. A persistent blockage may still need

@@ -19,10 +19,10 @@ impl BattleTick<'_> {
             .units
             .iter()
             .filter(|u| u.kind == UnitKind::SysTech)
-            .map(|u| (u.id, u.owner, u.position.tile()))
+            .map(|u| (u.id, u.owner, u.cell()))
             .collect();
         for unit in self.units.iter_mut() {
-            let at = unit.position.tile();
+            let at = unit.cell();
             let seat = unit.owner as usize;
             let rate = if depots[seat].is_some_and(|Tile(x, y)| {
                 let nearest = Tile(at.0.clamp(x, x + 1), at.1.clamp(y, y + 1));

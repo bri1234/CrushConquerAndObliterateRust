@@ -24,7 +24,7 @@ Both IDs always appear in blue then red order. Use lowercase `series9`,
 `--host` and `--join`. The headless runner accepts it for `--duel`.
 The historical tournament and training commands keep the Series 9 baseline.
 Playback reads the recorded pairing. The sample duel requires a new output
-directory. Its red victory at tick 240 has state hash `bc55c0a98df4c0ea`.
+directory. The v4 duel ends with blue winning at tick 270 (`7919d86f790be614`). The historical fixture ends with red winning at tick 240 with hash `bc55c0a98df4c0ea`.
 
 For a [network match](multiplayer.md) give the same blue/red pairing in both
 terminals. Press Enter in each lobby. Mismatched pairs fail before tick zero.
@@ -97,8 +97,8 @@ per faction are staged in the repository. No authoring folder is required to pla
   the staged GLB and the SHA-256 manifest. The common loader uses scene zero
   and paints the material named `TeamColor`. New mechanics still require
   explicit deterministic code and a ruleset review.
-- Existing Series 9 v1 and v2 hashes stay unchanged. Matches with Survivors, Mutants or Relay
-  use replay and checkpoint v3 with ruleset 2 and a required two-element
+- Existing Series 9 v1 and v2 hashes stay unchanged. New battles
+  use replay and checkpoint v4 with ruleset 3 and a required two-element
   `factions` array. The pairing is bound to the initial state, checkpoint
   input digest and network handshake. Older clients cannot play these matches.
 - Automated checks cover 16 ordered pairs over loopback, 64 AI duels rotating

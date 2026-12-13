@@ -140,9 +140,11 @@ impl BattleTick<'_> {
         let mut air = vec![false; grid.area()];
         for u in self.units.iter() {
             if u.airborne() {
-                air[u.position.tile().index(grid)] = true;
+                air[u.cell().index(grid)] = true;
             } else {
-                ground[u.position.tile().index(grid)] = true;
+                for t in u.ground_cells() {
+                    ground[t.index(grid)] = true;
+                }
             }
         }
         self.fly(&mut ground, &mut air);
@@ -158,10 +160,10 @@ impl BattleTick<'_> {
         let grid = self.field.map.grid();
         let mut frontier = VecDeque::new();
         for u in self.units.iter_mut() {
+            let at = u.cell();
             let Some(flight) = &mut u.flight else {
                 continue;
             };
-            let at = u.position.tile();
             if let Some(goal) = u.goal {
                 if !flight.airborne && air[at.index(grid)] {
                     u.finish_step(at, at, goal);
@@ -194,9 +196,9 @@ impl BattleTick<'_> {
                 self.units[i].redirect(None, false);
                 continue;
             };
-            let at = self.units[j].position.tile();
+            let at = self.units[j].cell();
             let u = &mut self.units[i];
-            u.goal = (u.position.tile().distance(at) > 1).then_some(at);
+            u.goal = (u.cell().distance(at) > 1).then_some(at);
         }
     }
 
@@ -205,9 +207,10 @@ impl BattleTick<'_> {
         let mut i = 0;
         while i < self.units.len() {
             let u = &self.units[i];
-            if let Some(target) = u.boarding
+            if u.crossing.is_none()
+                && let Some(target) = u.boarding
                 && let Ok(j) = self.units.binary_search_by_key(&target, |a| a.id)
-                && u.position.tile().distance(self.units[j].position.tile()) <= 1
+                && u.cell().distance(self.units[j].cell()) <= 1
                 && let Some(flight) = self.units[j].flight.as_deref()
                 && !flight.airborne
                 && !flight.unloading
@@ -247,7 +250,9 @@ impl BattleTick<'_> {
             occupied[t.index(grid)] = true;
         }
         for u in self.units.iter().filter(|u| !u.airborne()) {
-            occupied[u.position.tile().index(grid)] = true;
+            for t in u.ground_cells() {
+                occupied[t.index(grid)] = true;
+            }
         }
         let mut returning = Vec::new();
         for carrier in self.units.iter_mut() {
@@ -275,7 +280,7 @@ impl BattleTick<'_> {
                         carrier.id.0,
                         at,
                     ));
-                    returning.push(passenger.deploy(carrier.owner, at));
+                    returning.push(passenger.deploy(carrier.owner, at, self.field.subcells));
                 }
             }
             flight.unloading = !flight.cargo.is_empty();
@@ -289,13 +294,14 @@ impl BattleTick<'_> {
 
 impl Passenger {
     /// Disembark idle, with no route back to the loading point.
-    fn deploy(self, owner: PlayerId, at: Tile) -> Unit {
+    fn deploy(self, owner: PlayerId, at: Tile, subcells: bool) -> Unit {
         Unit {
             id: self.id,
             owner,
             kind: self.kind,
             health: self.health,
-            position: at.into(),
+            position: self.kind.spawn_position(at, subcells),
+            crossing: None,
             goal: None,
             pending: VecDeque::new(),
             retries: None,
@@ -325,7 +331,7 @@ mod tests {
                 kind,
                 health: Health(8),
             }
-            .deploy(PlayerId::Blue, at);
+            .deploy(PlayerId::Blue, at, false);
             if kind == UnitKind::Glider {
                 u.flight = Some(Box::default());
             }

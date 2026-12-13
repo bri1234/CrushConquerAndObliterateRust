@@ -234,12 +234,12 @@ fn delayed_match_and_replay_agree_at_every_boundary() {
         let recording = std::fs::read(seat.join("match.json")).unwrap();
         assert_eq!(
             recording,
-            include_bytes!("../../../fixtures/network.json").as_slice()
+            include_bytes!("../../../fixtures/v4-network.json").as_slice()
         );
         let mut game = Replay::parse(&recording).unwrap();
         while game.step().is_some() {}
-        assert_eq!(game.world().tick(), 180);
-        assert_eq!(game.state_hash(), 0xf606_7bf4_028e_3f17);
+        assert_eq!(game.world().tick(), 195);
+        assert_eq!(game.state_hash(), 0x1798_b2b7_da4f_221d);
         std::fs::remove_file(seat.join("match.json")).unwrap();
         std::fs::remove_file(seat.join("sync.json")).unwrap();
         std::fs::remove_dir(seat).unwrap();
@@ -410,7 +410,7 @@ fn guest_airlift_survives_lockstep_and_playback() {
                 unit: 2,
                 carrier: 3,
             },
-            5,
+            7,
         ),
     ] {
         assert!(pair.guest.queue(&[Intent::Action(action)]));

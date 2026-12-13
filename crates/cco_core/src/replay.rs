@@ -3,12 +3,12 @@ use crate::{Command, Event, Faction, MIRROR, Scenario, World};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Version three binds each seat to an explicit faction.
-pub const REPLAY_VERSION: u8 = 3;
+/// Version four adds subcell steps to new games. Versions one through three retain tile movement.
+pub const REPLAY_VERSION: u8 = 4;
 /// Current network checkpoint schema.
-pub const SNAPSHOT_VERSION: u8 = 3;
+pub const SNAPSHOT_VERSION: u8 = 4;
 /// Increment for incompatible simulation changes, even when JSON is unchanged.
-pub const RULESET_VERSION: u32 = 2;
+pub const RULESET_VERSION: u32 = 3;
 
 /// Invalid external data is reported before advancing a match.
 #[derive(Debug, thiserror::Error)]
@@ -67,12 +67,26 @@ fn digest(value: &impl Serialize) -> [u8; 32] {
 }
 
 impl Replay {
-    /// Read v1 through v3 recordings. Reject duplicate keys regardless of arrival order.
+    /// Read v1 through v4 recordings. Reject duplicate keys regardless of arrival order.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         let mut input: Input = serde_json::from_slice(bytes)?;
         if !matches!(
-            (input.version, input.ruleset, input.factions),
-            (1, None, None) | (2, Some(1), None) | (REPLAY_VERSION, Some(RULESET_VERSION), Some(_))
+            (input.version, input.ruleset, input.factions, input.scenario),
+            (1, None, None, _)
+                | (2, Some(1), None, _)
+                | (3, Some(2), Some(_), _)
+                | (
+                    REPLAY_VERSION,
+                    Some(RULESET_VERSION),
+                    Some(_),
+                    Scenario::Duel | Scenario::Skirmish
+                )
+                | (
+                    REPLAY_VERSION,
+                    Some(RULESET_VERSION),
+                    None,
+                    Scenario::Navigation
+                )
         ) {
             return Err(Error::Schedule("unsupported version"));
         }
@@ -133,6 +147,7 @@ impl Replay {
             }
             world.set_factions(pair);
         }
+        world.set_subcells(input.version == REPLAY_VERSION);
         Ok(Self { world, input })
     }
 
@@ -142,8 +157,8 @@ impl Replay {
         let mut world = World::initial(Scenario::Navigation, seed);
         world.populate(map.clone());
         let input = Input {
-            version: 1,
-            ruleset: None,
+            version: REPLAY_VERSION,
+            ruleset: Some(RULESET_VERSION),
             factions: None,
             seed,
             scenario: Scenario::Navigation,
@@ -152,6 +167,7 @@ impl Replay {
             map: Some(map),
             levels: None,
         };
+        world.set_subcells(input.version == REPLAY_VERSION);
         Ok(Self { world, input })
     }
 
@@ -160,12 +176,13 @@ impl Replay {
         let mut world = World::initial(Scenario::Duel, seed);
         world.populate_duel(map.clone())?;
         world.set_levels(levels);
+        world.set_subcells(true);
         Ok(Self {
             world,
             input: Input {
-                version: 1,
-                ruleset: None,
-                factions: None,
+                version: REPLAY_VERSION,
+                ruleset: Some(RULESET_VERSION),
+                factions: Some(MIRROR),
                 seed,
                 scenario: Scenario::Duel,
                 ticks: 1800,
@@ -178,11 +195,7 @@ impl Replay {
 
     /// Initialize two human seats with equal production rules and explicit format versions.
     pub fn multiplayer(map: crate::Map, seed: u64) -> Result<Self, Error> {
-        let mut game = Self::duel(map, seed, [crate::Difficulty::Normal; 2])?;
-        // Preserve the original Series 9 network format and all existing hashes.
-        game.input.version = 2;
-        game.input.ruleset = Some(1);
-        Ok(game)
+        Self::duel(map, seed, [crate::Difficulty::Normal; 2])
     }
 
     /// Bind a fresh scenario to its blue and red factions before any orders.
@@ -193,12 +206,11 @@ impl Replay {
         {
             return Err(Error::Schedule("factions require a fresh battle"));
         }
-        if pair != MIRROR || self.input.factions.is_some() {
-            self.input.version = REPLAY_VERSION;
-            self.input.ruleset = Some(RULESET_VERSION);
-            self.input.factions = Some(pair);
-            self.world.set_factions(pair);
-        }
+        self.input.version = REPLAY_VERSION;
+        self.input.ruleset = Some(RULESET_VERSION);
+        self.input.factions = Some(pair);
+        self.world.set_subcells(true);
+        self.world.set_factions(pair);
         Ok(self)
     }
 
@@ -221,6 +233,13 @@ impl Replay {
     /// Start a manual session from the recording's initial battlefield.
     pub fn into_live(mut self) -> Self {
         self.input.commands.clear();
+        if self.world.map().is_some() {
+            self.input.version = REPLAY_VERSION;
+            self.input.ruleset = Some(RULESET_VERSION);
+            if self.world.skirmish().is_some() {
+                self.input.factions.get_or_insert(MIRROR);
+            }
+        }
         self.input.ticks = if self.world.skirmish().is_some() {
             1800
         } else {

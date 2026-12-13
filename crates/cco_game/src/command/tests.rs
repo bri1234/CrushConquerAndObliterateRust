@@ -367,7 +367,7 @@ fn glider_shortcut_board_and_unload_share_the_game_commands() {
         &[1],
         3
     ));
-    for _ in 0..4 {
+    for _ in 0..6 {
         app.world_mut().run_schedule(FixedUpdate);
     }
     assert_eq!(

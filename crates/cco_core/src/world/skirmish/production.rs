@@ -134,10 +134,7 @@ impl BattleTick<'_> {
                 let Some(at) = battle.exits(p).into_iter().find(|t| {
                     !reserved.contains(t)
                         && self.field.map.passable(*t)
-                        && !self
-                            .units
-                            .iter()
-                            .any(|u| !u.airborne() && u.position.tile() == *t)
+                        && !self.units.iter().any(|u| u.occupies(*t))
                 }) else {
                     return;
                 };
@@ -148,7 +145,8 @@ impl BattleTick<'_> {
                     id,
                     owner,
                     kind,
-                    position: at.into(),
+                    position: kind.spawn_position(at, self.field.subcells),
+                    crossing: None,
                     goal: None,
                     retries: None,
                     pending: Default::default(),

@@ -116,8 +116,11 @@ pub(crate) fn sync(
         };
     // Interpolate altitude together with the position. Keep the nose level
     // when the aircraft descends without changing its horizontal position.
-    let position =
-        |u: &cco_core::Contact| field::position(u.at) + Vec3::Y * if u.airborne { 1.6 } else { 0. };
+    let position = |u: &cco_core::Contact| {
+        field::position(u.at)
+            + Vec3::new(f32::from(u.offset[0]), 0., f32::from(u.offset[1])) / 8.
+            + Vec3::Y * if u.airborne { 1.6 } else { 0. }
+    };
     for unit in world.contacts(game.player()) {
         let to = position(&unit);
         let from = game

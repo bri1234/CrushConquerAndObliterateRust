@@ -73,31 +73,31 @@ try {
 } finally {
     $null = Complete-CcoCheck $server
 }
-$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/network.json')).Hash
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/v4-network.json')).Hash
 foreach ($role in 'Host','Guest') {
     $dirs = @(Get-ChildItem -LiteralPath (Join-Path $work 'target') -Directory -Filter "net-$role-*")
     if ($dirs.Count -ne 1) {throw "Missing $role archive"}
     $report = Get-Content -LiteralPath (Join-Path $dirs[0].FullName 'sync.json') -Raw | ConvertFrom-Json
-    if (!$report.complete -or $report.comparisons.Count -ne 181 -or $null -ne $report.first_divergence) {throw "Incomplete $role sync"}
+    if (!$report.complete -or $report.comparisons.Count -ne 196 -or $null -ne $report.first_divergence) {throw "Incomplete $role sync"}
     if ((Get-FileHash -LiteralPath (Join-Path $dirs[0].FullName 'match.json')).Hash -ne $reference) {throw "Different $role recording"}
 }
 foreach ($image in 'live','replay','Host','Guest') {
     if ((Get-Item -LiteralPath (Join-Path $work "target/$image.png")).Length -lt 1024) {throw "Missing $image capture"}
 }
-Write-Output 'Verified both graphical peers, 181 boundaries, reference recordings and four captures.'
+Write-Output 'Verified both graphical peers, 196 boundaries, reference recordings and four captures.'
 
 # Recreate a mixed-roster fixture using the packaged AI, then play it graphically.
 $null = Complete-CcoCheck (Start-CcoCheck 'duel' '--factions relay series9 --duel neon argon 9 normal target/duel' 'release' 'cco_headless.exe')
-$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/relay.json')).Hash
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/v4-relay.json')).Hash
 if ((Get-FileHash -LiteralPath (Join-Path $work 'target/duel/match.json')).Hash -ne $reference) {throw 'Faction duel mismatch'}
 $mixed = Complete-CcoCheck (Start-CcoCheck 'mixed' 'target/duel/match.json' '1')
-if ($mixed -notmatch '(?m)^240 bc55c0a98df4c0ea ') {throw 'Mixed replay mismatch'}
-Write-Output 'Verified Relay versus Series 9 and graphical playback at tick 240.'
+if ($mixed -notmatch '(?m)^270 7919d86f790be614 ') {throw 'Mixed replay mismatch'}
+Write-Output 'Verified Relay versus Series 9 and graphical playback at tick 270.'
 
 # Generate a standalone map and reproduce the skirmish from the exported document.
 $null = Complete-CcoCheck (Start-CcoCheck 'generate' '--generate 42 target/arena.json' 'release' 'cco_headless.exe')
 $null = Complete-CcoCheck (Start-CcoCheck 'arena' '--factions survivors mutants --duel neon argon 42 normal target/arena target/arena.json' 'release' 'cco_headless.exe')
-$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/arena42.json')).Hash
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/v4-arena42.json')).Hash
 if ((Get-FileHash -LiteralPath (Join-Path $work 'target/arena/match.json')).Hash -ne $reference) {throw 'Generated duel mismatch'}
 Write-Output 'Verified generated map export and the Survivors versus Mutants recording for seed 42.'
 
@@ -135,8 +135,8 @@ Copy-Item -LiteralPath (Join-Path $root 'local-maps/ford.json') -Destination (Jo
 $sites = Complete-CcoCheck (Start-CcoCheck 'prepare' '--prepare target/ford.json target/resolved.json' 'release' 'cco_headless.exe')
 if ($sites -notmatch 'Prepared 36 x 20 .*ground_distance=23  added_wells=0') {throw 'Unexpected deployment on the ford'}
 $null = Complete-CcoCheck (Start-CcoCheck 'ford-duel' '--duel neon argon 42 normal target/ford target/resolved.json' 'release' 'cco_headless.exe')
-$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/ford.json')).Hash
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/v4-ford.json')).Hash
 if ((Get-FileHash -LiteralPath (Join-Path $work 'target/ford/match.json')).Hash -ne $reference) {throw 'Resolved terrain duel mismatch'}
 $ford = Complete-CcoCheck (Start-CcoCheck 'ford-replay' 'target/ford/match.json' '1')
-if ($ford -notmatch '(?m)^315 0703d18130e0fd9a ') {throw 'Graphical ford replay mismatch'}
+if ($ford -notmatch '(?m)^365 59072b9a75567785 ') {throw 'Graphical ford replay mismatch'}
 Write-Output 'Verified rectangular layout resolution, economy, AI duel and graphical replay.'

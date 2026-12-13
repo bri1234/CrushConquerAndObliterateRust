@@ -72,7 +72,7 @@ cargo run --locked -- --join 127.0.0.1:47690 local-maps/multiplayer/mlti_01.json
 
 The Rust transport uses TCP with a four-byte big-endian size followed by
 1 to 16,384 bytes of JSON. A partial read or write can span multiple renders.
-The two clients compare protocol 5, replay and snapshot versions, faction pair, ruleset,
+The two clients compare protocol 6, replay and snapshot versions, faction pair, ruleset,
 SHA-256 of the reserialized map, seed, five ticks per second and the initial
 state hash. Both peers must exchange ready messages after these checks.
 
@@ -95,13 +95,13 @@ the session at that boundary and sets `first_divergence`.
 ## Compatibility
 
 The [simulation contract](simulation.md) still applies to Rust v1 recordings
-and checkpoints. Series 9 mirror network games use v2 and ruleset 1 for both formats with a required
+and checkpoints. Historical Series 9 mirror network games used v2 and ruleset 1 for both formats with a required
 `ruleset` field, a duel map and two normal difficulty settings. Checkpoints
 are tied to the full input digest. Restoration checks the schema, ruleset,
 checksum and reconstructed state at the saved tick. Future incompatible rule
 changes require a new ruleset number even if the JSON layout stays the same.
 
-Matches with Survivors, Mutants or Relay require v3 and ruleset 2. Both peers validate the same ordered pair before starting.
+Replay v3 used ruleset 2. New games use replay and checkpoint v4, ruleset 3 and protocol 6 for [subcell movement](navigation.md#movement-and-sight). Both peers validate the same ordered pair before starting.
 
 The C# reference compares periodic hashes in `LockstepMatchController`.
 The Rust implementation compares every tick to locate the first mismatch.
@@ -124,7 +124,7 @@ The first command requires a new directory. Two independent threads use
 loopback TCP. The guest waits 35 ms after every step before its next batch
 (default 5 ms, range 0–1000 ms). The checker compares both recordings byte for
 byte and replays the match against every boundary. The reference match ends
-in a blue victory at tick 180 with 181 comparisons and hash `f6067bf4028e3f17`.
+in a blue victory at tick 195 with 196 comparisons and hash `1798b2b7da4f221d`.
 The divergence test injects an extra purchase on blue's simulation only and
 checks that both reports stop at tick 3.
 

@@ -75,7 +75,7 @@ impl Region {
 }
 
 impl World {
-    /// Choose a unique destination per owned unit. Only visible contacts can
+    /// Choose destinations for owned units. Compact SysTech groups share cells. Only visible contacts can
     /// displace a slot. Input order and duplicates do not affect the result.
     pub fn formation(
         &self,
@@ -139,6 +139,39 @@ impl World {
         }
         // The leading units claim the central slots. Break ties by stable ID.
         members.sort_unstable_by_key(|u| (center.distance(u.at), u.id));
+        if self.subcells()
+            && shape == Formation::Compact
+            && !members.is_empty()
+            && members.iter().all(|u| u.kind == crate::UnitKind::SysTech)
+        {
+            // Reserve capacity for unselected friendly technicians. A full-size
+            // unit or an opponent always excludes the entire cell.
+            let mut used = vec![0u8; grid.area()];
+            for c in self.contacts(player).filter(|c| !c.airborne) {
+                if c.owner == player && selected.binary_search(&c.id).is_ok() {
+                    continue;
+                }
+                let count = &mut used[c.at.index(grid)];
+                if c.owner == player && c.kind == crate::UnitKind::SysTech {
+                    *count += 1;
+                } else {
+                    *count = 4;
+                }
+            }
+            let mut slots = Vec::with_capacity(members.len());
+            for unit in members {
+                let depth = distances(grid, unit.at, &blocked);
+                if let Some(i) = (0..grid.area())
+                    .filter(|&i| used[i] < 4 && depth[i] != u16::MAX)
+                    .min_by_key(|&i| (shape.rank(center, grid.tile(i)), depth[i], i))
+                {
+                    used[i] += 1;
+                    slots.push((unit.id, grid.tile(i)));
+                }
+            }
+            slots.sort_unstable_by_key(|&(id, _)| id);
+            return slots;
+        }
         // A single click does not need region labels or a sorted slot list.
         if let [unit] = members.as_slice() {
             let depth = distances(grid, unit.at, &blocked);

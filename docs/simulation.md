@@ -45,7 +45,17 @@ Any future random stream must specify its algorithm and checkpoint its state.
 5. Increment the completed tick count. Return events to the caller. The state
    contains no frame times, rendering data or transient events.
 
-## Numeric rules and scope
+## Ground positions in new games
+
+Replay and checkpoint v4 bind ruleset 3. Mapped games store a signed
+32.32 position, with a crossing from the last reached cell to a reserved
+neighbor and an optional destination quadrant. The midpoint is exact
+in eighths of a tile. The renderer receives those offsets on visible
+contacts. Navigation restore validates both endpoints and the midpoint.
+Battle restore replays the commands. Older recordings retain single-tick
+movement and omit the extra fields from their serialized state.
+
+## Numeric rules and scope of the baseline fixtures
 
 Like Fixed64 and FixedVector2, positions use two signed 32.32 components.
 The unit is one tile. Conversion floors by arithmetic right shift. Inputs

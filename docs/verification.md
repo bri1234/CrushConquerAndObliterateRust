@@ -5,6 +5,25 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M20
+
+New recordings use two ticks per ground step. Travel, boarding and the
+timing of first contact change the results of scripted battles. Keep
+the fifteen earlier fixtures as regression inputs. The four `v4-*.json`
+recordings exercise the current rules.
+
+| Recording | Tick | State hash |
+| --- | ---: | --- |
+| network | 195 | `1798b2b7da4f221d` |
+| relay | 270 | `7919d86f790be614` |
+| arena42 | 450 | `ad39514318e16940` |
+| ford | 365 | `59072b9a75567785` |
+
+Run `./scripts/check-layouts.ps1` to repeat the offline layout sweep.
+All 66 maps passed. Four duels reached the 1,800 tick limit under the
+new movement rules (`mute_06`, `robo_05`, `robo_12` and `robo_14`).
+The limit and the victory rules remain unchanged.
+
 ## M18 and M19
 
 The [rectangle example](arenas.md#rectangular-battlefields) matched the
@@ -144,7 +163,7 @@ The game resolved its six GLBs beside the executable.
 
 | Requirement | Implementation and limits |
 | --- | --- |
-| Isometric display, selection, movement and visibility | [Skirmish](skirmish.md) and [navigation](navigation.md) cover the Series 9 GLBs, two camera angles, fog, radar, group orders and tile movement. Smooth subcell simulation remains deferred. |
+| Isometric display, selection, movement and visibility | [Skirmish](skirmish.md) and [navigation](navigation.md) cover the Series 9 GLBs, two camera angles, fog, radar, group orders and tile movement. M20 adds fixed-point subcell movement. |
 | Construction, harvesting, combat and scripted AI | The Basin supports a complete mirror match. Manual placement, turbine bonuses and repairs are available. Bots use the original sites and products. |
 | Lockstep, recording and review | [Network guide](multiplayer.md) covers two trusted peers. The headless inspector and checkpoints support review. No C# recording import, reconnect or public matchmaking. |
 | Random maps and headless matches | Seeded skirmishes support AI, multiplayer and map export. The original 24 by 24 maps have mirrored starts. M18 also supports rectangular battlefields. The navigation generator remains available. |
