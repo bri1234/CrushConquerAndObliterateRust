@@ -1,4 +1,10 @@
 //! Faction matches. All timings are logical ticks, all costs are credits.
+mod combat;
+mod economy;
+mod production;
+mod repair;
+mod victory;
+
 use super::{
     Event, Health, PlayerId, Unit, UnitId, UnitKind, World,
     domain::{Building, BuildingState, Credits, ProductionKind},
@@ -163,32 +169,6 @@ impl Side {
         }
     }
 
-    /// Two ticks per lane step in either direction and twelve ticks at the endpoints.
-    fn lane_steps(&self) -> u16 {
-        self.custom_sites()
-            .find(|s| Product::from(s.kind) == Product::Converter)
-            .map_or(2, |s| s.lane.len() as u16 - 1)
-    }
-
-    /// Dock at the oil field, load a finite batch, return and credit exactly once.
-    fn transfer(&mut self, p: u8, events: &mut Vec<Event>) {
-        if !self.built(Product::Converter) || (self.stock == 0 && self.cargo == 0) {
-            return;
-        }
-        let steps = self.lane_steps();
-        self.phase = (self.phase + 1) % (4 * steps + 12);
-        if self.phase == 2 * steps + 8 {
-            self.cargo = self.stock.min(self.faction.rules().shipment);
-            self.stock -= self.cargo;
-            events.push(Event::Loaded(p));
-        } else if self.phase == 0 {
-            self.delivered += self.cargo;
-            self.credits.0 += self.cargo;
-            events.push(Event::Delivered(p, self.cargo));
-            self.cargo = 0;
-        }
-    }
-
     /// Completed structures alone satisfy a dependency.
     pub fn built(&self, item: Product) -> bool {
         self.building(item)
@@ -248,23 +228,12 @@ impl Default for Skirmish {
     }
 }
 
-impl Skirmish {
-    /// Tanker travels in an exclusive service lane and dwells at each end.
-    pub fn tanker(&self, p: u8) -> Option<Tile> {
-        let side = self.sides.get(p as usize)?;
-        if !side.built(Product::Converter) {
-            return None;
-        }
-        let steps = side.lane_steps();
-        let index = (side.phase.min(4 * steps + 11 - side.phase) / 2).min(steps);
-        if let Some(site) = side
-            .custom_sites()
-            .find(|s| Product::from(s.kind) == Product::Converter)
-        {
-            return site.lane.get(index as usize).copied();
-        }
-        Some(self.layout.lane(p, 4 - index as u8))
-    }
+/// Borrow the three required parts together so individual phases cannot
+/// accidentally run against an empty sandbox or a navigation-only map.
+struct BattleTick<'a> {
+    battle: &'a mut Skirmish,
+    units: &'a mut Vec<Unit>,
+    field: &'a mut super::navigation::Field,
 }
 
 impl World {
@@ -295,259 +264,36 @@ impl World {
         self.battle.as_ref()
     }
 
-    /// Apply an order using the same economy rules for both players.
-    pub(super) fn action(&mut self, p: u8, order: Action, events: &mut Vec<Event>) -> bool {
-        let plan = if let Action::Place(item, at) = order {
-            let Ok(site) = self.plan_site(p, item, at) else {
-                return false;
-            };
-            Some(site)
-        } else {
-            None
-        };
-        let battle = self.battle.as_mut().unwrap();
-        let side = &mut battle.sides[p as usize];
-        match order {
-            Action::Purchase(item) | Action::Place(item, _) => {
-                if side.blocked(item).is_some() || (item.needs_site() && plan.is_none()) {
-                    return false;
-                }
-                if let ProductionKind::Structure(kind) = item.kind() {
-                    let custom = plan.is_some();
-                    let site = match plan {
-                        Some(site) => site,
-                        None => {
-                            let Some((at, _)) = battle.layout.foundation(p, side.faction, item)
-                            else {
-                                return false;
-                            };
-                            Site {
-                                kind,
-                                at,
-                                lane: vec![],
-                            }
-                        }
-                    };
-                    side.buildings.push(Building {
-                        site,
-                        state: BuildingState::UnderConstruction,
-                        custom,
-                    });
-                }
-                side.credits.0 -= side.price(item);
-                side.queue.push_back(Job {
-                    product: item,
-                    remaining: side.duration(item),
-                });
-                events.push(Event::Ordered(p, item));
-            }
-            Action::Cancel => {
-                let Some(job) = side.queue.pop_back() else {
-                    return false;
-                };
-                side.buildings
-                    .retain(|b| Product::from(b.site.kind) != job.product);
-                side.credits.0 += side.price(job.product);
-                events.push(Event::Cancelled(p, job.product));
-            }
-            Action::Assault => {
-                for u in self.units.iter_mut().filter(|u| u8::from(u.owner) == p) {
-                    u.retries = None;
-                    u.goal = Some(battle.layout.home(1 - p));
-                }
-            }
-        }
-        true
+    /// Split the mutable world once before the match phases.
+    fn battle_view(&mut self) -> Option<BattleTick<'_>> {
+        Some(BattleTick {
+            battle: self.battle.as_mut()?,
+            units: &mut self.units,
+            field: self.field.as_mut()?,
+        })
     }
 
-    /// Computer commander builds the same economy, then sends regular waves.
-    fn script(&mut self, events: &mut Vec<Event>) {
-        if self.tick.0 < 40 {
-            return;
-        }
-        let side = &self.battle.as_ref().unwrap().sides[1];
-        if side.queue.is_empty() && self.tick.0.is_multiple_of(10) {
-            let item = side.next_site().unwrap_or(Product::Striker);
-            if side.blocked(item).is_none() {
-                self.action(1, Action::Purchase(item), events);
-            }
-        }
-        if self.tick.0.is_multiple_of(140) {
-            self.action(1, Action::Assault, events);
-        }
-    }
-
-    /// Finish at most one prepaid order. Wait if every factory exit is occupied.
-    fn production(&mut self, p: u8, events: &mut Vec<Event>) {
-        let battle = self.battle.as_mut().unwrap();
-        let side = &mut battle.sides[p as usize];
-        side.transfer(p, events);
-        let Some(job) = side.queue.front_mut() else {
-            return;
-        };
-        job.remaining = job.remaining.saturating_sub(1);
-        if job.remaining > 0 {
-            return;
-        }
-        let item = job.product;
-        let at = match item.kind() {
-            ProductionKind::Structure(kind) => {
-                let building = side
-                    .buildings
-                    .iter_mut()
-                    .find(|b| b.site.kind == kind)
-                    .expect("queued construction reserves its site");
-                building.state = BuildingState::Operational;
-                building.site.at
-            }
-            ProductionKind::Mobile(kind) => {
-                let reserved = battle.reserved();
-                let Some(at) = battle.exits(p).into_iter().find(|t| {
-                    !reserved.contains(t)
-                        && self.field.as_ref().unwrap().map.passable(*t)
-                        && !self.units.iter().any(|u| u.position.tile() == *t)
-                }) else {
-                    return;
-                };
-                let id = battle.next_id;
-                battle.next_id.0 += 1;
-                let health = battle.sides[p as usize].faction.product(item).health;
-                self.units.push(Unit {
-                    id,
-                    owner: PlayerId::try_from(p).expect("production seat"),
-                    kind,
-                    position: at.into(),
-                    goal: None,
-                    retries: None,
-                    health: Health(health),
-                });
-                at
-            }
-        };
-        battle.sides[p as usize].queue.pop_front();
-        events.push(Event::Ready(p, item, at));
-    }
-
-    /// Resolve nearby opponents first. Accumulate damage before removing casualties.
-    fn combat(&mut self, events: &mut Vec<Event>) {
-        let battle = self.battle.as_mut().unwrap();
-        let mut hits = vec![0u16; self.units.len()];
-        for actor in &self.units {
-            let at = actor.position.tile();
-            let role = actor.kind.into();
-            let amount = battle.sides[actor.owner as usize]
-                .faction
-                .product(role)
-                .damage;
-            if amount == 0 {
-                continue;
-            }
-            let enemy = actor.owner.opponent();
-            let target = self
-                .units
-                .iter()
-                .enumerate()
-                .filter(|(_, u)| u.owner == enemy)
-                .map(|(i, u)| (at.distance(u.position.tile()), u.id, i))
-                .filter(|(d, _, _)| *d <= 3)
-                .min();
-            if let Some((_, _, i)) = target {
-                hits[i] += amount;
-                events.push(Event::Impact(at, self.units[i].position.tile()));
-            } else if at.distance(battle.layout.home(enemy.into())) <= 4 {
-                let hp = &mut battle.sides[enemy as usize].hq;
-                *hp = hp.saturating_sub(amount);
-                events.push(Event::Impact(at, battle.layout.home(enemy.into())));
-            }
-        }
-        for (u, amount) in self.units.iter_mut().zip(hits) {
-            u.health.damage(amount);
-            if u.health.0 == 0 {
-                let side = &mut battle.sides[u.owner as usize];
-                side.credits.0 += side.faction.salvage(side.built(Product::Factory));
-                events.push(Event::Blast(u.position.tile()));
-                events.push(Event::Destroyed(u.id.0));
-            }
-        }
-        self.units.retain(|u| u.health.0 > 0);
-    }
-
-    /// Repair survivors once per second after simultaneous damage. A depot
-    /// restores two points and a nearby technician one. Only the best applies.
-    fn service_units(&mut self) {
-        let battle = self.battle.as_ref().unwrap();
-        let depots = [0u8, 1].map(|p| {
-            battle.sides[p as usize]
-                .built(Product::Depot)
-                .then(|| battle.foundation(p, Product::Depot).unwrap().0)
-        });
-        if depots == [None, None] && !self.units.iter().any(|u| u.kind == UnitKind::SysTech) {
-            return;
-        }
-        let techs: Vec<_> = self
-            .units
-            .iter()
-            .filter(|u| u.kind == UnitKind::SysTech)
-            .map(|u| (u.id, u.owner, u.position.tile()))
-            .collect();
-        for unit in &mut self.units {
-            let at = unit.position.tile();
-            let seat = unit.owner as usize;
-            let rate = if depots[seat].is_some_and(|Tile(x, y)| {
-                let nearest = Tile(at.0.clamp(x, x + 1), at.1.clamp(y, y + 1));
-                at.distance(nearest) <= 3
-            }) {
-                2
-            } else if techs
-                .iter()
-                .any(|&(id, p, t)| p == unit.owner && id != unit.id && t.distance(at) <= 2)
-            {
-                1
-            } else {
-                continue;
-            };
-            let max = battle.sides[seat].faction.product(unit.kind.into()).health;
-            unit.health.repair(rate, max);
-        }
-    }
-
-    /// Run logistics, deployment, movement, damage and victory in fixed order.
+    /// The order of these transitions is part of the replay contract.
     pub(super) fn battle_tick(&mut self, events: &mut Vec<Event>) {
         if self.scenario == crate::Scenario::Skirmish {
             self.script(events);
         }
-        for p in 0..=1 {
-            self.production(p, events);
+        let completed_ticks = self.tick.0 + 1;
+        let mut frame = self
+            .battle_view()
+            .expect("a battle always has a populated map");
+        for owner in [PlayerId::Blue, PlayerId::Red] {
+            frame.production(owner, events);
         }
-        let battle = self.battle.as_ref().unwrap();
-        self.field
-            .as_mut()
-            .unwrap()
-            .advance(&mut self.units, &battle.reserved());
-        if (self.tick.0 + 1).is_multiple_of(5) {
-            self.combat(events);
-            self.service_units();
+        frame.field.advance(frame.units, &frame.battle.reserved());
+        if completed_ticks.is_multiple_of(5) {
+            frame.combat(events);
+            frame.service_units();
         }
-        self.field.as_mut().unwrap().update(&self.units);
-        let battle = self.battle.as_mut().unwrap();
-        let [a, b] = &battle.sides;
-        if a.hq == 0 || b.hq == 0 || self.tick.0 + 1 >= 1800 {
-            for p in 0..=1 {
-                if battle.sides[p as usize].hq == 0 {
-                    events.push(Event::Blast(battle.layout.home(p)));
-                }
-            }
-            let outcome = match a.hq.cmp(&b.hq) {
-                std::cmp::Ordering::Greater => Outcome::Winner(0),
-                std::cmp::Ordering::Less => Outcome::Winner(1),
-                std::cmp::Ordering::Equal => Outcome::Draw,
-            };
-            battle.result = Some(outcome);
-            events.push(Event::Finished(outcome));
-        }
+        frame.field.update(frame.units);
+        frame.battle.check_outcome(completed_ticks, events);
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,7 +316,7 @@ mod tests {
             retries: None,
             health: Health(5),
         });
-        world.service_units();
+        world.battle_view().unwrap().service_units();
         assert_eq!(
             [1, 2, 3].map(|id| world.health(id)),
             [Some(6), Some(5), Some(5)]
@@ -586,15 +332,15 @@ mod tests {
                     lane: vec![],
                 },
             });
-        world.service_units();
+        world.battle_view().unwrap().service_units();
         assert_eq!(
             [1, 2, 3].map(|id| world.health(id)),
             [Some(8), Some(5), Some(7)]
         );
         world.units[0].health = Health(9);
         world.units[2].health = Health(1);
-        world.combat(&mut vec![]);
-        world.service_units();
+        world.battle_view().unwrap().combat(&mut vec![]);
+        world.battle_view().unwrap().service_units();
         assert_eq!(
             [1, 2, 3].map(|id| world.health(id)),
             [Some(10), Some(3), None]

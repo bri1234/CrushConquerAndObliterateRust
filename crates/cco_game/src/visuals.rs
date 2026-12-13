@@ -22,17 +22,17 @@ pub struct Roster {
 
 impl Roster {
     /// Resolve an economy role independently of the visible product name.
-    pub fn product(&self, product: Product) -> Visual {
-        match product {
+    pub fn product(&self, product: Product) -> Option<Visual> {
+        Some(match product {
             Product::Converter => self.converter,
             Product::Factory => self.factory,
             Product::Scout => self.scout,
             Product::Striker => self.striker,
-            Product::Turbine => self.advanced.unwrap()[0],
-            Product::Depot => self.advanced.unwrap()[1],
-            Product::Reaper => self.advanced.unwrap()[2],
-            Product::SysTech => self.advanced.unwrap()[3],
-        }
+            Product::Turbine => self.advanced?[0],
+            Product::Depot => self.advanced?[1],
+            Product::Reaper => self.advanced?[2],
+            Product::SysTech => self.advanced?[3],
+        })
     }
 
     /// The loading and validation paths traverse identical content.
@@ -136,6 +136,23 @@ pub fn roster(faction: Faction) -> &'static Roster {
 mod tests {
     use super::*;
     use std::{collections::BTreeSet, fs, path::Path};
+
+    #[test]
+    fn only_supported_roles_have_visuals() {
+        for faction in Faction::ALL {
+            for product in [
+                Product::Turbine,
+                Product::Depot,
+                Product::Reaper,
+                Product::SysTech,
+            ] {
+                assert_eq!(
+                    roster(faction).product(product).is_some(),
+                    faction != Faction::Relay
+                );
+            }
+        }
+    }
 
     #[test]
     fn replacement_models_have_independent_paths() {

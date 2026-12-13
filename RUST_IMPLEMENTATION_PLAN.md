@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M13 is implemented. M14 and M15 cover module boundaries and measured performance. See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M13 and M14 are implemented. M15 covers measured performance. See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -319,6 +319,10 @@ Both site modes and the M12 checkpoint are covered by regression tests.
 
 **Exit criteria** — Exercise the unavailable roster and formation shortcut,
 verify unchanged traces and pass workspace tests.
+
+**Verification** — [Simulation boundaries](docs/simulation.md#module-boundaries)
+and tests cover the missing visual, placement errors, formation shortcuts
+over the side panel, and pause behavior. M12 traces still match.
 
 ### M15 — Measure and improve scaling
 

@@ -108,3 +108,19 @@ Series 9 checkpoint at tick 160 is a byte-for-byte regression case.
 The local M13 comparison used commit `426a815` as a reference. All twelve
 recordings produced identical tick traces and checkpoint bytes. Every
 reference checkpoint resumed to the original final state.
+
+## Module boundaries
+
+- `world/skirmish.rs` controls the order of the tick. Its short-lived
+  `BattleTick` view borrows the active match, units and field together.
+  Economy, production, combat, repairs and victory checks each have a module.
+- A placement preview returns a typed `PlacementError`. Input can distinguish
+  an invalid footprint from a temporarily unavailable product. The core
+  repeats the checks when applying a confirmed order.
+- In the game crate, `command/rows.rs` builds the panel, `command.rs`
+  dispatches intents and `controls.rs` handles formation keys independently
+  of pointer position. `models.rs` owns the GLB scene lifecycle. A missing
+  optional role returns `None`. The client logs a mismatched model and skips
+  its visual. The asset manifest is still checked at startup.
+- `cco_network/src/protocol.rs` defines packets and validates their shape.
+  The session controls timing and ownership. No wire fields changed in M14.

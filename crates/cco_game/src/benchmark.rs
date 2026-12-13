@@ -1,5 +1,9 @@
 //! Repeatable renderer workloads, deliberately independent of the 24 x 24 simulation limit.
-use crate::{Fleet, configure, field, setup, view};
+use crate::{
+    field,
+    models::{Fleet, configure, setup},
+    view,
+};
 use bevy::{
     diagnostic::{DiagnosticPath, DiagnosticsStore},
     prelude::*,
@@ -161,11 +165,29 @@ fn populate(
         use cco_core::Product;
         let (mut visual, size) = match kind {
             0 => (roster.hq, 0.6),
-            1 => (roster.product(Product::Converter), 0.5),
-            2 => (roster.product(Product::Factory), 0.5),
-            3 => (roster.product(Product::Scout), 0.59),
+            1 => (
+                roster
+                    .product(Product::Converter)
+                    .expect("Series 9 basic role"),
+                0.5,
+            ),
+            2 => (
+                roster
+                    .product(Product::Factory)
+                    .expect("Series 9 basic role"),
+                0.5,
+            ),
+            3 => (
+                roster.product(Product::Scout).expect("Series 9 basic role"),
+                0.59,
+            ),
             _ if *scene == Scene::Base => (roster.tanker, 0.48),
-            _ => (roster.product(Product::Striker), 0.52),
+            _ => (
+                roster
+                    .product(Product::Striker)
+                    .expect("Series 9 basic role"),
+                0.52,
+            ),
         };
         if *scene == Scene::Static {
             visual.clip = None;

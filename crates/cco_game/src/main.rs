@@ -7,15 +7,14 @@ mod controls;
 mod editor;
 mod effects;
 mod field;
+mod models;
 mod online;
 mod smoke;
 mod view;
 mod visuals;
-use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
-use cco_core::{Contact, Event, Faction, Fog, Product, Replay, Tile};
+use bevy::prelude::*;
+use cco_core::{Contact, Event, Faction, Replay};
 use command::Phase;
-use std::collections::HashMap;
-use visuals::{Visual, roster};
 
 /// Run a live match, or open a navigation recording passed on the command line.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -159,14 +158,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         previous: vec![],
     })
     .insert_resource(controls)
-    .add_systems(Startup, (setup, view::setup, field::hud, command::setup))
+    .add_systems(
+        Startup,
+        (models::setup, view::setup, field::hud, command::setup),
+    )
     .add_systems(FixedUpdate, simulate)
     .add_systems(
         Update,
         (
             online::poll,
+            controls::formation_shortcut,
             command::panel,
-            sync,
+            models::sync,
             controls::input,
             view::navigate,
             field::refresh,
@@ -247,226 +250,6 @@ fn simulate(mut game: ResMut<Match>) {
     {
         game.phase = Phase::Results;
     }
-}
-
-/// A stable visual identity independent of Bevy entity allocation.
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-enum Actor {
-    Mobile(u32),
-    Base(Tile),
-    Site(u8, Product),
-    Tanker(u8),
-}
-
-/// Team material and optional loop attached when the GLB hierarchy arrives.
-#[derive(Component)]
-struct Model {
-    file: &'static str,
-    paint: Handle<StandardMaterial>,
-    animation: Option<(Handle<AnimationGraph>, AnimationNodeIndex)>,
-}
-
-/// Model templates shared by all visual instances.
-#[derive(Resource)]
-struct Fleet {
-    paints: [Handle<StandardMaterial>; 2],
-    loops: HashMap<(&'static str, usize), (Handle<AnimationGraph>, AnimationNodeIndex)>,
-}
-
-impl Fleet {
-    /// Team paint and animation handles are shared across instances.
-    fn model(&self, visual: Visual, team: usize) -> Model {
-        Model {
-            file: visual.file,
-            paint: self.paints[team].clone(),
-            animation: visual.clip.map(|i| self.loops[&(visual.file, i)].clone()),
-        }
-    }
-}
-
-/// Cache animation graphs and team colors once at startup.
-fn setup(
-    mut commands: Commands,
-    server: Res<AssetServer>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut graphs: ResMut<Assets<AnimationGraph>>,
-) {
-    let paints = [Color::srgb(0.01, 0.65, 1.), Color::srgb(1., 0.12, 0.025)]
-        .map(|color| materials.add(color));
-    let mut loops = HashMap::new();
-    for spec in Faction::ALL.into_iter().flat_map(|f| roster(f).all()) {
-        if let Some(i) = spec.clip {
-            loops.entry((spec.file, i)).or_insert_with(|| {
-                let (graph, index) = AnimationGraph::from_clip(
-                    server.load(GltfAssetLabel::Animation(i).from_asset(spec.file)),
-                );
-                (graphs.add(graph), index)
-            });
-        }
-    }
-    commands.insert_resource(Fleet { paints, loops });
-}
-
-/// Create visible roots as contacts appear. Remove stale models and their shadows.
-fn sync(
-    mut commands: Commands,
-    game: Res<Match>,
-    clock: Res<Time<Fixed>>,
-    fleet: Res<Fleet>,
-    server: Res<AssetServer>,
-    mut models: Query<(Entity, &Actor, &Model, &mut Transform)>,
-) {
-    let world = game.replay.world();
-    let battle = world.skirmish();
-    let team = |p: u8| roster(battle.map_or(Faction::Series9, |b| b.sides[p as usize].faction));
-    let mut active = vec![];
-    let mut draw =
-        |actor: Actor, owner: u8, visual: Visual, position: Vec3, scale: f32, direction: Vec3| {
-            active.push(actor);
-            if let Some((entity, _, model, mut t)) =
-                models.iter_mut().find(|(_, a, _, _)| **a == actor)
-            {
-                if model.file != visual.file {
-                    // Menu changes can preserve actor IDs while replacing the roster.
-                    commands.entity(entity).despawn();
-                } else {
-                    t.translation = position;
-                    if direction != Vec3::ZERO {
-                        t.look_to(direction, Vec3::Y);
-                    }
-                    return;
-                }
-            }
-            let mut transform =
-                Transform::from_translation(position).with_scale(Vec3::splat(scale * visual.scale));
-            if direction != Vec3::ZERO {
-                transform.look_to(direction, Vec3::Y);
-            }
-            commands
-                .spawn((
-                    WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(visual.file))),
-                    transform,
-                    fleet.model(visual, owner as usize),
-                    actor,
-                ))
-                .observe(configure);
-        };
-    for unit in world.contacts(game.player()) {
-        let to = field::position(unit.at);
-        let from = game
-            .previous
-            .iter()
-            .find(|u| u.id == unit.id)
-            .map_or(to, |u| field::position(u.at));
-        let role = unit.kind.into();
-        let alpha = if game.phase == Phase::Running && !game.replay.finished() {
-            clock.overstep_fraction()
-        } else {
-            1.
-        };
-        draw(
-            Actor::Mobile(unit.id),
-            unit.owner,
-            team(unit.owner).product(role),
-            from.lerp(to, alpha),
-            1.,
-            to - from,
-        );
-    }
-    for base in world.map().unwrap().bases() {
-        let half = base.size / 2;
-        let t = Tile(base.at.0 + half, base.at.1 + half);
-        if world.fog(game.player(), t) == Fog::Visible
-            && battle.is_none_or(|b| b.sides[base.owner as usize].hq > 0)
-        {
-            let center =
-                field::position(base.at) + Vec3::new(1., 0., 1.) * ((base.size as f32 - 1.) * 0.5);
-            draw(
-                Actor::Base(t),
-                base.owner,
-                team(base.owner).hq,
-                center,
-                base.size as f32,
-                Vec3::ZERO,
-            );
-        }
-    }
-    if let Some(b) = battle {
-        for p in 0..=1 {
-            let side = &b.sides[p as usize];
-            for item in Product::BUILDINGS {
-                let Some((t, size)) = b.foundation(p, item) else {
-                    continue;
-                };
-                let offset = (size as f32 - 1.) * 0.5;
-                if side.built(item) && world.fog(game.player(), t) == Fog::Visible {
-                    draw(
-                        Actor::Site(p, item),
-                        p,
-                        team(p).product(item),
-                        field::position(t) + Vec3::new(offset, 0., offset),
-                        size as f32,
-                        Vec3::ZERO,
-                    );
-                }
-            }
-            if let Some(t) = b.tanker(p)
-                && world.fog(game.player(), t) == Fog::Visible
-            {
-                draw(
-                    Actor::Tanker(p),
-                    p,
-                    team(p).tanker,
-                    field::position(t),
-                    1.,
-                    if (p == 0) == (side.cargo == 0) {
-                        Vec3::NEG_X
-                    } else {
-                        Vec3::X
-                    },
-                );
-            }
-        }
-    }
-    for (entity, actor, _, _) in &models {
-        if !active.contains(actor) {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-/// Apply shared paint only to tagged primitives and loop each exported action.
-fn configure(
-    ready: On<WorldInstanceReady>,
-    mut commands: Commands,
-    children: Query<&Children>,
-    models: Query<&Model>,
-    mut players: Query<&mut AnimationPlayer>,
-    mut surfaces: Query<(&GltfMaterialName, &mut MeshMaterial3d<StandardMaterial>)>,
-) {
-    let Ok(model) = models.get(ready.entity) else {
-        return;
-    };
-    let mut painted = 0;
-    let mut playing = false;
-    for entity in children.iter_descendants(ready.entity) {
-        if let Ok((name, mut material)) = surfaces.get_mut(entity)
-            && name.0 == "TeamColor"
-        {
-            material.0 = model.paint.clone();
-            painted += 1;
-        }
-        if let Some((graph, index)) = &model.animation
-            && let Ok(mut player) = players.get_mut(entity)
-        {
-            player.play(*index).repeat();
-            commands
-                .entity(entity)
-                .insert(AnimationGraphHandle(graph.clone()));
-            playing = true;
-        }
-    }
-    debug!("Model ready: {painted} painted surfaces, animation active: {playing}");
 }
 
 #[cfg(test)]

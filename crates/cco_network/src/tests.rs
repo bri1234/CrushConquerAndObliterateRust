@@ -1,6 +1,6 @@
 //! Protocol regression tests using real, independent loopback sockets.
 use super::*;
-use cco_core::{Brush, Product, Terrain};
+use cco_core::{Action, Brush, Product, SIDE, Terrain, Tile};
 
 struct Pair {
     host: Session,

@@ -1,5 +1,6 @@
 use super::*;
 use crate::simulate;
+use cco_core::Outcome;
 
 /// Dispatch an actual command-row shortcut without advancing the simulation.
 fn press(app: &mut App, key: KeyCode) {
@@ -31,7 +32,15 @@ fn client(replay: Replay, network: Option<crate::online::Online>) -> App {
     .init_resource::<ButtonInput<MouseButton>>()
     .init_resource::<Controls>()
     .add_systems(Startup, setup)
-    .add_systems(Update, (crate::online::poll, panel).chain())
+    .add_systems(
+        Update,
+        (
+            crate::online::poll,
+            crate::controls::formation_shortcut,
+            panel,
+        )
+            .chain(),
+    )
     .add_systems(FixedUpdate, simulate);
     app.world_mut().spawn(Window::default());
     app.update();
@@ -286,5 +295,27 @@ fn advanced_shortcuts_open_a_site_preview_even_in_auto_mode() {
     assert_eq!(
         game.replay.world().skirmish().unwrap().sides[0].credits(),
         160
+    );
+}
+
+#[test]
+fn formation_shortcut_works_over_panel_and_ignores_pause() {
+    use cco_core::Formation;
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    let mut windows = app.world_mut().query::<&mut Window>();
+    let mut window = windows.single_mut(app.world_mut()).unwrap();
+    let pointer = Vec2::new(window.width() - 15., 40.);
+    assert!(over_panel(pointer, window.width()));
+    window.set_cursor_position(Some(pointer));
+    for expected in [Formation::Line, Formation::Column, Formation::Compact] {
+        press(&mut app, KeyCode::KeyF);
+        assert_eq!(app.world().resource::<Controls>().formation, expected);
+    }
+    press(&mut app, KeyCode::Space);
+    press(&mut app, KeyCode::KeyF);
+    assert_eq!(
+        app.world().resource::<Controls>().formation,
+        Formation::Compact
     );
 }

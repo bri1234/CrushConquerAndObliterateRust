@@ -1,5 +1,5 @@
 //! Input conversion and local-only overlays.
-use crate::{Actor, Match, field};
+use crate::{Match, field, models::Actor};
 use bevy::prelude::*;
 use cco_core::{Formation, Tile};
 
@@ -65,6 +65,25 @@ fn hits(points: &[(u32, Vec2)], start: Vec2, end: Vec2) -> Vec<u32> {
         .filter(|(_, p)| rect.contains(*p))
         .map(|(id, _)| *id)
         .collect()
+}
+
+/// Formation keys are independent of pointer focus and UI hit testing.
+pub fn formation_shortcut(
+    mut state: ResMut<Controls>,
+    mut game: ResMut<Match>,
+    keys: Res<ButtonInput<KeyCode>>,
+) {
+    if game.phase != crate::Phase::Running || game.playback {
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyF) {
+        state.formation = match state.formation {
+            Formation::Compact => Formation::Line,
+            Formation::Line => Formation::Column,
+            Formation::Column => Formation::Compact,
+        };
+        game.feedback = format!("{:?} formation", state.formation);
+    }
 }
 
 /// Apply selection gestures or queue movement for the next fixed tick.
@@ -142,14 +161,6 @@ pub fn input(
     {
         state.drag = None;
         return;
-    }
-    if keys.just_pressed(KeyCode::KeyF) && !game.playback {
-        state.formation = match state.formation {
-            Formation::Compact => Formation::Line,
-            Formation::Line => Formation::Column,
-            Formation::Column => Formation::Compact,
-        };
-        game.feedback = format!("{:?} formation", state.formation);
     }
     let radar = minimap(cursor, window.height());
     let ground = cam
@@ -269,7 +280,11 @@ fn placement(
 ) {
     let me = game.player();
     let w = game.replay.world();
-    let side = &w.skirmish().unwrap().sides[me as usize];
+    let Some(battle) = w.skirmish() else {
+        state.placing = None;
+        return;
+    };
+    let side = &battle.sides[me as usize];
     let edge = f32::from(side.faction.product(item).size);
     let center = field::position(at) + Vec3::new(1., 0., 1.) * ((edge - 1.) * 0.5);
     let plan = w.plan_site(me, item, at);
@@ -285,7 +300,7 @@ fn placement(
     );
     let site = match plan {
         Err(reason) => {
-            game.feedback = reason.into();
+            game.feedback = reason.to_string();
             return;
         }
         Ok(site) => site,

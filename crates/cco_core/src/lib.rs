@@ -7,7 +7,7 @@ pub use map::{Base, Brush, Deployment, Map, SIDE, Spawn, Terrain};
 pub use world::domain::{Building, BuildingKind, BuildingState, UnitKind};
 pub use world::formation::Formation;
 pub use world::navigation::{Contact, Fog};
-pub use world::placement::Site;
+pub use world::placement::{PlacementError, Site};
 mod replay;
 mod world;
 pub use world::skirmish::{Action, Difficulty, Job, Outcome, Product, Side, Skirmish};

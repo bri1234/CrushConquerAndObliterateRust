@@ -10,6 +10,27 @@ use crate::{Product, SIDE, Tile, map::AREA};
 use serde::Serialize;
 use std::collections::VecDeque;
 
+/// Rejected previews describe a recoverable condition without mutating state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PlacementError {
+    #[error("No match")]
+    NoMatch,
+    #[error("Unknown seat")]
+    UnknownSeat,
+    #[error("Invalid footprint")]
+    InvalidFootprint,
+    #[error("Site blocked or unseen")]
+    Blocked,
+    #[error("No visible supply route")]
+    NoSupplyRoute,
+    #[error("Blocks the crossing")]
+    CutsCrossing,
+    #[error("Factory needs an exit")]
+    NoExit,
+    #[error("{0}")]
+    Unavailable(&'static str),
+}
+
 /// A paid site replaces a default pad after completion. The service lane runs
 /// from the converter dock to the well and stays clear of mobile units.
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -75,7 +96,10 @@ impl Skirmish {
                 }
                 let replaced = side.built(item) && side.building(item).is_some_and(|b| b.custom);
                 if !replaced {
-                    let (at, size) = self.layout.foundation(p, side.faction, item).unwrap();
+                    let (at, size) = self
+                        .layout
+                        .foundation(p, side.faction, item)
+                        .expect("both basic structures have a default pad");
                     cells.extend(square(at, size));
                     if item == Product::Converter {
                         cells.extend((2..=4).map(|x| self.layout.lane(p, x)));
@@ -133,20 +157,23 @@ fn service(well: Tile, at: Tile, size: u8, free: impl Fn(Tile) -> bool) -> Optio
 impl World {
     /// Validate dependencies, cost, sight, clearance, supply and connectivity.
     /// No credits or cells change until the tick accepts the complete plan.
-    pub fn plan_site(&self, p: u8, item: Product, at: Tile) -> Result<Site, &'static str> {
-        let battle = self.skirmish().ok_or("No match")?;
-        let side = battle.sides.get(p as usize).ok_or("Unknown seat")?;
+    pub fn plan_site(&self, p: u8, item: Product, at: Tile) -> Result<Site, PlacementError> {
+        let battle = self.skirmish().ok_or(PlacementError::NoMatch)?;
+        let side = battle
+            .sides
+            .get(p as usize)
+            .ok_or(PlacementError::UnknownSeat)?;
         let ProductionKind::Structure(kind) = item.kind() else {
-            return Err("Invalid footprint");
+            return Err(PlacementError::InvalidFootprint);
         };
         let size = side.faction.product(item).size;
         if at.0 > SIDE - size || at.1 > SIDE - size {
-            return Err("Invalid footprint");
+            return Err(PlacementError::InvalidFootprint);
         }
         if let Some(reason) = side.blocked(item) {
-            return Err(reason);
+            return Err(PlacementError::Unavailable(reason));
         }
-        let map = self.map().unwrap();
+        let map = self.map().ok_or(PlacementError::NoMatch)?;
         let mut blocked = std::array::from_fn(|i| !map.passable(Tile::from_index(i)));
         for t in battle.reservations(Some((p, item))) {
             blocked[t.index()] = true;
@@ -159,7 +186,7 @@ impl World {
         };
         for t in square(at, size) {
             if !clear(t) || blocked[t.index()] {
-                return Err("Site blocked or unseen");
+                return Err(PlacementError::Blocked);
             }
             blocked[t.index()] = true;
         }
@@ -167,7 +194,7 @@ impl World {
             service(battle.layout.well(p), at, size, |t| {
                 clear(t) && !blocked[t.index()]
             })
-            .ok_or("No visible supply route")?
+            .ok_or(PlacementError::NoSupplyRoute)?
         } else {
             vec![]
         };
@@ -176,7 +203,7 @@ impl World {
         }
         let routes = distances(starts[0], &blocked);
         if routes[starts[1].index()] == u16::MAX {
-            return Err("Blocks the crossing");
+            return Err(PlacementError::CutsCrossing);
         }
         for seat in 0..=1 {
             let perimeter = if seat == p && item == Product::Factory {
@@ -185,7 +212,7 @@ impl World {
                 battle.exits(seat)
             };
             if !perimeter.iter().any(|t| routes[t.index()] != u16::MAX) {
-                return Err("Factory needs an exit");
+                return Err(PlacementError::NoExit);
             }
         }
         Ok(Site { kind, at, lane })

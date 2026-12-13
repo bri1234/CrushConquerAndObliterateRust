@@ -119,3 +119,26 @@ fn compact_pump_and_edge_factory_have_bounded_footprints() {
     assert_eq!(b.foundation(0, Converter), Some((Tile(3, 7), 1)));
     assert!(b.sides[0].built(cco_core::Product::Converter));
 }
+
+#[test]
+fn preview_errors_distinguish_bad_coordinates_from_unmet_requirements() {
+    use cco_core::PlacementError;
+    let r = duel();
+    let w = r.world();
+    assert_eq!(
+        w.plan_site(2, Converter, Tile(3, 6)),
+        Err(PlacementError::UnknownSeat)
+    );
+    assert_eq!(
+        w.plan_site(0, Converter, Tile(23, 23)),
+        Err(PlacementError::InvalidFootprint)
+    );
+    assert!(matches!(
+        w.plan_site(0, Factory, Tile(8, 12)),
+        Err(PlacementError::Unavailable(_))
+    ));
+    assert_eq!(
+        w.plan_site(0, Converter, Tile(3, 10)),
+        Err(PlacementError::Blocked)
+    );
+}
