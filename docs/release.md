@@ -32,9 +32,12 @@ Pan with **WASD**, zoom with the wheel and change projection with **I**.
 `target/last-match.json`. **F12** captures a frame. Both shortcuts replace
 previous output. Network games keep separate host and guest files.
 
-The editor can open a converted version 2 terrain layout with
+Press **C** in setup to browse local maps. Use **Page Up**, **Page Down**,
+**1–8** and **Esc**. Select the included synthetic ford or copy converted
+JSON files into local-maps/singleplayer or local-maps/multiplayer. Start
+the game from the extracted directory. The editor can open a layout with
 `.\cco_game.exe --editor PATH`. Press P to see ground access. The optional
-converter and the local maps stay outside the package. See docs/map-import.md.
+converter and the imported maps stay outside the package. See docs/map-import.md.
 
 Run these examples from a PowerShell prompt in the extracted folder.
 
@@ -44,6 +47,8 @@ Run these examples from a PowerShell prompt in the extracted folder.
 .\cco_game.exe fixtures\network.json
 .\cco_game.exe fixtures\series9.json
 .\cco_game.exe fixtures\airlift.json
+.\cco_game.exe --arena local-maps\ford.json
+.\cco_headless.exe --prepare local-maps\ford.json target-ford.json
 .\cco_game.exe --random 42
 .\cco_headless.exe --generate 42 arena.json
 .\cco_game.exe --arena arena.json
@@ -73,7 +78,7 @@ Compare the archive SHA-256 with its sidecar using Get-FileHash. After extractin
 the package run `.\verify-release.ps1` from PowerShell. It verifies all
 listed files and runs a live match, graphical and headless playback and a
 two-client loopback match. It also plays a mixed AI duel recording and
-checks a second duel on an exported random map. The script prints a new temporary directory for
+checks a second duel on an exported random map. The ford test resolves a terrain layout and verifies its graphical replay. The script prints a new temporary directory for
 logs, screenshots and recordings. It leaves the extracted folder unchanged.
 Run the check on a fresh Windows installation for independent release sign-off.
 

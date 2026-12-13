@@ -468,3 +468,30 @@ fn commands_follow_the_negotiated_rectangle() {
     assert_eq!(p.blue.world().waypoints(1, 2).next(), Some(Tile(50, 5)));
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
 }
+
+#[test]
+fn imported_layout_and_resolved_document_can_join_each_other() {
+    use cco_core::landscape::{Landscape, Surface};
+    let mut source = Landscape::new(40, 28, vec![vec![Surface::Open; 40]; 28], vec![]).unwrap();
+    for y in 0..28 {
+        if y != 14 {
+            source.paint(Tile(21, y), Surface::DeepWater).unwrap();
+        }
+    }
+    let blue = source.skirmish().unwrap();
+    let red = Map::parse(&blue.document()).unwrap();
+    let mut p = Pair::on_maps(blue, red, 9, MIRROR, MIRROR);
+    p.host.ready();
+    p.guest.ready();
+    p.until(|p| p.host.state == State::Running && p.guest.state == State::Running);
+    p.advance();
+    assert!(
+        p.guest
+            .queue(&[Intent::Action(Action::Purchase(Product::Converter))])
+    );
+    for _ in 0..40 {
+        p.advance();
+    }
+    assert!(p.blue.world().skirmish().unwrap().sides[1].delivered > 0);
+    assert_eq!(p.blue.state_hash(), p.red.state_hash());
+}

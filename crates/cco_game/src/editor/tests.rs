@@ -23,10 +23,11 @@ fn layout_edit_preserves_landmarks_and_palette_changes_only_pixels() {
     doc.sample = Some(Surface::CliffEast);
     doc.apply(Tile(37, 209), false);
     doc.save().unwrap();
-    let mut loaded = Document::open(path.clone()).unwrap();
+    let loaded = Document::open(path.clone()).unwrap();
     assert_eq!(doc.map, loaded.map);
-    assert!(loaded.play(false).is_err());
-    assert!(loaded.play(true).is_err());
+    let playable = loaded.map.clone().into_battle().unwrap();
+    assert_eq!(playable.dimensions(), [38, 210]);
+    assert!(playable.validate_duel().is_ok());
     let MapFile::Layout(m) = &loaded.map else {
         panic!()
     };

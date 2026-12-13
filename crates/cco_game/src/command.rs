@@ -2,6 +2,7 @@
 use crate::{Match, arena::Arena, controls::Controls};
 use bevy::prelude::*;
 use cco_core::{Action, Faction, Product, Replay};
+mod catalog;
 mod rows;
 use rows::rows;
 
@@ -10,6 +11,7 @@ use rows::rows;
 pub struct Opponent {
     pub factions: [Faction; 2],
     pub arena: Arena,
+    catalog: Option<catalog::Catalog>,
     pub strategy: Option<cco_ai::Bot>,
     pub level: cco_core::Difficulty,
     pub brain: Option<cco_ai::Commander>,
@@ -93,6 +95,9 @@ pub fn over_panel(cursor: Vec2, width: f32) -> bool {
 /// Button identities are independent of their localized presentation.
 #[derive(Clone, Copy)]
 enum Intent {
+    Maps,
+    Page(bool),
+    Select(usize),
     Random,
     Basin,
     CycleFaction(usize),
@@ -245,6 +250,31 @@ pub fn panel(
 /// Dispatch the same intent for keyboard and mouse after resolving hit tests.
 fn dispatch(action: Intent, game: &mut Match, controls: &mut Controls, clock: &mut Time<Virtual>) {
     match action {
+        Intent::Maps => {
+            game.opponent.catalog = if game.opponent.catalog.is_some() {
+                None
+            } else {
+                Some(catalog::Catalog::open(std::path::Path::new("local-maps")))
+            };
+        }
+        Intent::Page(next) => {
+            if let Some(list) = &mut game.opponent.catalog {
+                list.turn(next);
+            }
+        }
+        Intent::Select(index) => {
+            let Some(list) = &mut game.opponent.catalog else {
+                return;
+            };
+            let Some(arena) = list.choose(index) else {
+                return;
+            };
+            game.opponent.catalog = None;
+            game.opponent.arena = arena;
+            game.opponent.strategy.get_or_insert(cco_ai::Bot::Neon);
+            game.replay = game.opponent.start();
+            *controls = Controls::new(game.replay.world(), 0);
+        }
         Intent::Ready => {
             if let Some(link) = &mut game.network {
                 link.session.ready();

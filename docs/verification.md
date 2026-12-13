@@ -5,6 +5,26 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M18 and M19
+
+The [rectangle example](arenas.md#rectangular-battlefields) matched the
+headless result in the graphical client. Run `./scripts/check-layouts.ps1`
+against the offline JSON documents. It verifies independent deployment,
+both economies, identical embedded maps and unchanged source files.
+
+On all 51 single-player and 15 multiplayer layouts, Neon versus Argon
+at normal difficulty and seed 42 ended by HQ destruction between ticks
+290 and 1,550. Each side delivered at least 520 oil. Eighteen layouts
+needed no additional wells, 22 needed one and 26 needed two. These checks
+establish basic playability. They do not measure matchup balance.
+
+The graphical replay of mlti_01 matched the tick 375 hash
+`36d6a786ecc166fb`. A separate two-client loopback run used the converted
+layout on the host and a prepared map on the guest. The reports agreed on
+301 boundaries and the recordings were byte-identical. The portable check
+uses the synthetic 36 by 20 ford and reproduces `0703d18130e0fd9a` at tick
+315. No converted game map is included in the repository or release.
+
 ## M16 and M17
 
 The portable check plays `fixtures/waypoints.json` through tick 13

@@ -47,6 +47,62 @@ pub enum Surface {
 }
 
 impl Surface {
+    /// Stable v3 scenario alphabet. Update only with a new schema.
+    pub(crate) const TABLE: [Self; 36] = [
+        Self::Open,
+        Self::NoGo,
+        Self::NoBuild,
+        Self::Impassable,
+        Self::Trees,
+        Self::InfantryOnly,
+        Self::Road,
+        Self::Swamp,
+        Self::ShallowWater,
+        Self::MediumWater,
+        Self::DeepWater,
+        Self::CliffSouth,
+        Self::CliffNorth,
+        Self::CliffWest,
+        Self::CliffEast,
+        Self::CliffNorthWest,
+        Self::CliffNorthEast,
+        Self::CliffSouthWest,
+        Self::CliffSouthEast,
+        Self::DownhillSouth,
+        Self::DownhillNorth,
+        Self::DownhillWest,
+        Self::DownhillEast,
+        Self::DownhillNorthWest,
+        Self::DownhillNorthEast,
+        Self::DownhillSouthWest,
+        Self::DownhillSouthEast,
+        Self::DownhillRoadSouth,
+        Self::DownhillRoadNorth,
+        Self::DownhillRoadWest,
+        Self::DownhillRoadEast,
+        Self::DownhillRoadNorthWest,
+        Self::DownhillRoadNorthEast,
+        Self::DownhillRoadSouthWest,
+        Self::DownhillRoadSouthEast,
+        Self::Underground,
+    ];
+
+    pub(crate) fn code(self) -> u8 {
+        let index = Self::TABLE
+            .iter()
+            .position(|&s| s == self)
+            .expect("all surfaces have a code");
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[index]
+    }
+
+    pub(crate) fn decode(code: u8) -> Option<Self> {
+        match code {
+            b'A'..=b'Z' => Some(Self::TABLE[usize::from(code - b'A')]),
+            b'0'..=b'9' => Some(Self::TABLE[26 + usize::from(code - b'0')]),
+            _ => None,
+        }
+    }
+
     /// Match the C# terrain movement masks. Open ground accepts all three bits.
     pub fn movement_mask(self) -> u8 {
         use Surface::*;
@@ -190,44 +246,16 @@ impl Landscape {
     /// Return the sizes of cardinally connected areas in descending order.
     /// This is a static terrain check. Landmarks do not impose collision rules.
     pub fn regions(&self, movement: u8) -> Vec<usize> {
-        let [w, h] = self.dimensions().map(usize::from);
-        let mut open: Vec<_> = self
+        let [width, height] = self.dimensions();
+        let grid = crate::map::Grid { width, height };
+        let blocked: Vec<_> = self
             .0
             .rows
             .iter()
             .flatten()
-            .map(|s| s.movement_mask() & movement != 0)
+            .map(|s| s.movement_mask() & movement == 0)
             .collect();
-        let mut sizes = Vec::new();
-        let mut stack = Vec::new();
-        for start in 0..open.len() {
-            if !std::mem::take(&mut open[start]) {
-                continue;
-            }
-            stack.push(start);
-            let mut count = 0;
-            while let Some(i) = stack.pop() {
-                count += 1;
-                let mut visit = |n: usize| {
-                    if std::mem::take(&mut open[n]) {
-                        stack.push(n);
-                    }
-                };
-                if i % w > 0 {
-                    visit(i - 1);
-                }
-                if i % w + 1 < w {
-                    visit(i + 1);
-                }
-                if i >= w {
-                    visit(i - w);
-                }
-                if i + w < w * h {
-                    visit(i + w);
-                }
-            }
-            sizes.push(count);
-        }
+        let (_, mut sizes) = grid.regions(&blocked);
         sizes.sort_unstable_by(|a, b| b.cmp(a));
         sizes
     }
@@ -249,11 +277,19 @@ impl MapFile {
             version: u8,
         }
         match serde_json::from_slice::<Header>(bytes)?.version {
-            1 => Map::parse(bytes)
+            1 | 3 => Map::parse(bytes)
                 .map(Self::Battle)
                 .map_err(|e| Error::new(ErrorKind::InvalidData, e)),
             2 => Landscape::parse(bytes).map(Self::Layout),
             _ => Err(invalid("unsupported map version")),
+        }
+    }
+
+    /// Resolve a landscape only at the play boundary. Edited data stays independent.
+    pub fn into_battle(self) -> Result<Map, crate::Error> {
+        match self {
+            Self::Battle(map) => Ok(map),
+            Self::Layout(layout) => layout.skirmish(),
         }
     }
 

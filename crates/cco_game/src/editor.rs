@@ -162,15 +162,13 @@ impl Document {
     /// Give the client a private snapshot. Leave the user's file untouched.
     fn play(&mut self, duel: bool) -> Result<(), Box<dyn std::error::Error>> {
         use std::io::Write;
-        let MapFile::Battle(map) = &self.map else {
-            return Err("Terrain layout only. No playable scenario.".into());
-        };
+        let map = self.map.clone().into_battle()?;
         if self.child.is_some() {
             return Err("close the open playtest first".into());
         }
         if duel {
             for p in 0..=1 {
-                cco_ai::Analysis::scan(map, p)?;
+                cco_ai::Analysis::scan(&map, p)?;
             }
         }
         let path = std::env::temp_dir().join(format!(
@@ -182,7 +180,7 @@ impl Document {
         ));
         let mut file = fs::File::create_new(&path)?;
         self.preview = Some(path.clone());
-        file.write_all(&self.map.document())?;
+        file.write_all(&map.document())?;
         drop(file);
         self.child = Some(
             Command::new(std::env::current_exe()?)

@@ -15,7 +15,7 @@ in its map property. Extract that object to try an edited map independently.
 cargo run --locked -- --map target/map.json
 ~~~
 
-Map version 1 has exactly 24 ASCII rows of 24 cells. Coordinates [x,y]
+Version 1 accepts rectangular ASCII rows with 1 to 255 cells per axis. The original maps use 24 by 24. Coordinates [x,y]
 start at the upper left of the minimap. Increasing x moves right on the
 minimap and along world X. Increasing y moves down and along world Z.
 

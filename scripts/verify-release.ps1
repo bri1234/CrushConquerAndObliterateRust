@@ -129,3 +129,14 @@ if ($airlift -notmatch '(?m)^58 .*Boarded\(0, 1, 3\)' -or
     $airlift -notmatch '(?m)^100 99564423bdf4819f ') {throw 'Airlift replay mismatch'}
 if ((Get-Item -LiteralPath (Join-Path $work 'target/airlift.png')).Length -lt 1024) {throw 'Missing airlift capture'}
 Write-Output 'Verified queued waypoints, boarding, flight and unloading.'
+
+# Prepare a v2 landscape, then play the resolved v3 map independently.
+Copy-Item -LiteralPath (Join-Path $root 'local-maps/ford.json') -Destination (Join-Path $work 'target/ford.json')
+$sites = Complete-CcoCheck (Start-CcoCheck 'prepare' '--prepare target/ford.json target/resolved.json' 'release' 'cco_headless.exe')
+if ($sites -notmatch 'Prepared 36 x 20 .*ground_distance=23  added_wells=0') {throw 'Unexpected deployment on the ford'}
+$null = Complete-CcoCheck (Start-CcoCheck 'ford-duel' '--duel neon argon 42 normal target/ford target/resolved.json' 'release' 'cco_headless.exe')
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/ford.json')).Hash
+if ((Get-FileHash -LiteralPath (Join-Path $work 'target/ford/match.json')).Hash -ne $reference) {throw 'Resolved terrain duel mismatch'}
+$ford = Complete-CcoCheck (Start-CcoCheck 'ford-replay' 'target/ford/match.json' '1')
+if ($ford -notmatch '(?m)^315 0703d18130e0fd9a ') {throw 'Graphical ford replay mismatch'}
+Write-Output 'Verified rectangular layout resolution, economy, AI duel and graphical replay.'

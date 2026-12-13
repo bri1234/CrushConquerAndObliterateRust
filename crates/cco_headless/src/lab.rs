@@ -7,7 +7,7 @@ use cco_core::{
 };
 use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
 
-const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --generate SEED NEW_FILE [WIDTH HEIGHT] | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
+const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --generate SEED NEW_FILE [WIDTH HEIGHT] | --prepare LAYOUT NEW_FILE | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
 
 /// Load a profile from a bot name or an explicitly provided trained JSON file.
 fn profile(arg: &str) -> Result<Profile, Box<dyn Error>> {
@@ -54,7 +54,7 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
             Some(path) if path.starts_with("random:") => {
                 Ok(Map::arena(path["random:".len()..].parse()?))
             }
-            Some(path) => Ok(Map::parse(&read(Path::new(path))?)?),
+            Some(path) => Ok(MapFile::parse(&read(Path::new(path))?)?.into_battle()?),
             None => Ok(Map::basin()),
         }
     };
@@ -85,6 +85,31 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
             }
             fs::File::create_new(args[1])?.write_all(&arena.document())?;
             println!("Saved skirmish map for seed {seed} to {}", args[1]);
+        }
+        Some("--prepare") if args.len() == 2 => {
+            let MapFile::Layout(layout) = MapFile::parse(&read(Path::new(args[0]))?)? else {
+                return Err("expected version 2 landscape".into());
+            };
+            let arena = layout.skirmish()?;
+            let camps = arena.validate_duel()?;
+            let mut distance = 0;
+            let mut extra = 0;
+            for p in 0..=1 {
+                distance = cco_ai::Analysis::scan(&arena, p)?.distance;
+                let well = camps.well(p);
+                if !layout.landmarks().iter().any(|m| {
+                    m.kind == Kind::Oil && m.at.map(|c| (c / 256) as u8) == [well.0, well.1]
+                }) {
+                    extra += 1;
+                }
+            }
+            fs::File::create_new(args[1])?.write_all(&arena.document())?;
+            let [w, h] = arena.dimensions();
+            println!(
+                "Prepared {w} x {h}  blue={:?}  red={:?}  ground_distance={distance}  added_wells={extra}",
+                camps.home(0),
+                camps.home(1)
+            );
         }
         Some("--map") if args.len() == 1 => {
             let file = if args[0].starts_with("random:") {

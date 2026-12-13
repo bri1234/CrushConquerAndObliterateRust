@@ -3,7 +3,8 @@
 This milestone covers the physical layout of KKND2 single-player and
 multiplayer maps. A version 2 landscape opens in the editor and the
 headless inspector. It has no scripted objectives, actors, bases, player
-assignments or victory rules. The current playable scenarios use version 1.
+assignments or victory rules. M19 resolves a standalone version 3 skirmish
+from a version 2 document. Original version 1 battlefields remain playable.
 
 ## Convert a directory or one map
 
@@ -40,6 +41,58 @@ preserve there or in a separate working directory. The portable game
 includes the landscape reader. Only the development workspace includes the
 converter. Neither the source levels nor the local exports are packaged.
 
+## Play a skirmish
+
+Press **C** in setup to list JSON maps under the current working directory's
+local-maps folder and its singleplayer and multiplayer subfolders. The importer
+report is excluded. Page Up and Page Down cycle pages. Click a row or use
+**1–8** to preview a map. Press **Esc** to return without changing setup.
+Select factions and difficulty, then press **Enter** to play. A malformed
+map leaves setup unchanged.
+
+A direct launch, an optional export and a reproducible AI duel use the same
+deployment algorithm. The example ford is synthetic. The packaged build
+stores its copy under local-maps. The output file and duel directory must
+be new.
+
+~~~powershell
+cargo run --release --locked -- --arena examples/ford.json
+cargo run --release --locked -- --arena local-maps/singleplayer/robo_01.json
+cargo run --release --locked -p cco_headless -- --prepare local-maps/multiplayer/mlti_01.json target/sites.json
+cargo run --release --locked -p cco_headless -- --duel neon argon 42 normal target/layout-duel target/sites.json
+cargo run --release --locked -- target/layout-duel/match.json
+~~~
+
+A prepared scenario and a recording both embed the resolved map.
+No source layout is needed for subsequent playback. Both converted terrain
+and prepared maps work with [network sessions](multiplayer.md#imported-terrain).
+Navigation practice uses the same deployment through `--map`. The headless
+`--map` command continues to inspect the raw terrain and connected regions.
+
+### Deployment rules
+
+- Select the most distant pair of recorded starts by Manhattan distance.
+  Without starts, use the northwest and southeast corners as preferences.
+  Actual HQs may move to fit the surrounding terrain.
+- Each player needs an 8 by 10 camp envelope with valid foundations,
+  a tanker lane, a scout and a factory exit. Prefer separated camps
+  before trying closer sites. Check the route after reserving both
+  camps. Reject maps with no usable pair. Preserve every water boundary
+  and cliff without cutting a new route.
+- Reserve a deposit's containing cell. Prefer existing wells. With authored
+  starts a site needing a new well receives a 12-tile distance penalty.
+  Without starts an existing well takes priority. Each side serves one
+  well. The other deposits stay on the map. A missing supply point is
+  added only to the playable copy. `--prepare` reports its added well count.
+- Ground units use bit 1. No-build, swamp and shallow-water tiles admit
+  movement but reject construction. Transport gliders can cross obstacles.
+  The source layout and all subcell markers stay unchanged.
+- The version 3 map stores ASCII rows. A–Z and 0–9 encode the 36 surfaces
+  in `Surface::TABLE` order. Oil cells use `o`. The existing version 1
+  brush codes are also accepted. Layout, map and replay versions are
+  independent. The campaign scripts, authored enemies and mission objectives
+  are outside this two-seat skirmish mode.
+
 ## Inspect and edit
 
 Cyan diamonds mark starts. Gold squares mark oil deposits. Dark brown
@@ -58,9 +111,10 @@ building eligibility. Terrain editing preserves the landmark positions.
 | Z | Undo |
 | F2 / F3 | Save to the current file or reload from disk |
 
-Use `--editor` to open a landscape in the graphical client. F5 and F6
-playtests require a version 1 scenario. The editor never invents starts,
-forces a square grid or applies the mirrored skirmish layout to an import.
+Use `--editor` to open a landscape. **F5** starts navigation practice and
+**F6** opens a skirmish on a private copy including any unsaved edits.
+These actions keep the editor document in its original format. A tiny
+layout can still be inspected and edited even if no camps fit.
 
 ## Data contract
 

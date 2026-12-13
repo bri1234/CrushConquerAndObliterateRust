@@ -74,11 +74,16 @@ play, custom maps, automatic recordings and the latency check.
 Use the [offline map importer](docs/map-import.md) to convert local LPS and
 LPM files into rectangular terrain documents. The editor shows terrain,
 movement access, oil and explicit start locations using temporary colors.
-These layouts are independent of playable version 1 skirmishes.
+In skirmish setup press **C** to choose a local map. Use Page Up or Page Down
+to browse, then click a row or press **1–8**. Check the preview and press
+**Enter**. Both single-player and multiplayer layouts support two-seat
+skirmishes. See [scenario rules](docs/map-import.md#play-a-skirmish).
 
 ~~~powershell
 cargo run --release --locked -p cco_import -- "../KKND Krossfire/LEVELS" local-maps
 cargo run --release --locked -- --editor local-maps/multiplayer/mlti_01.json
+cargo run --release --locked -- --arena local-maps/singleplayer/robo_01.json
+cargo run --release --locked -- --arena examples/ford.json
 ~~~
 
 ## AI and map editor
@@ -114,6 +119,7 @@ river with Q and protect your headquarters against the red waves.
 
 | Input | Action |
 | --- | --- |
+| C in setup | Browse local skirmish maps and converted terrain |
 | R / T | Generate a random skirmish / restore The Basin in setup |
 | Shift + right click | Append a formation waypoint on the terrain or minimap |
 | H during play | Halt the selection and clear its route |

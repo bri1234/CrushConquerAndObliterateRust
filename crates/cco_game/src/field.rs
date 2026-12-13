@@ -118,6 +118,9 @@ fn palette(w: &World, t: Tile, me: u8) -> [u8; 3] {
 fn terrain_color(terrain: Terrain) -> [u8; 3] {
     match terrain {
         Terrain::Sand => [136, 108, 76],
+        Terrain::Surface(surface) => {
+            crate::palette::color(surface, false).map(|v| (u16::from(v) * 3 / 4) as u8)
+        }
         Terrain::Rock => [73, 63, 59],
         Terrain::Oil => [29, 43, 38],
         Terrain::Water => [33, 92, 114],
@@ -189,7 +192,12 @@ pub(crate) fn paint(w: &World, img: &mut Image, me: u8) {
                             ((at as u32).wrapping_mul(2654435761).rotate_left(11) % 15) as i16 - 7;
                         let r = (i as i16 - 12).pow(2) + (j as i16 - 12).pow(2);
                         let shade = match kind {
-                            Terrain::Water => {
+                            Terrain::Water
+                            | Terrain::Surface(
+                                cco_core::landscape::Surface::DeepWater
+                                | cco_core::landscape::Surface::ShallowWater
+                                | cco_core::landscape::Surface::MediumWater,
+                            ) => {
                                 if (j * 3 + i / 4) % 21 < 3 {
                                     14
                                 } else {
@@ -213,7 +221,7 @@ pub(crate) fn paint(w: &World, img: &mut Image, me: u8) {
                                 }
                                 0
                             }
-                            Terrain::Sand => {
+                            Terrain::Sand | Terrain::Surface(_) => {
                                 if i == 0 || j == 0 {
                                     -9
                                 } else {
@@ -288,7 +296,7 @@ pub fn refresh(
     }
     let mut img = images.get_mut(&radar.0).unwrap();
     let preview = game.phase == crate::Phase::Setup
-        && matches!(game.opponent.arena, crate::arena::Arena::Random(_));
+        && !matches!(game.opponent.arena, crate::arena::Arena::Basin);
     draw_radar(w, &controls, &mut img, me, preview);
     if preview {
         return;

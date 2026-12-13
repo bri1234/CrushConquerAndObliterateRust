@@ -243,7 +243,14 @@ impl World {
     pub fn can_place(&self, at: Tile, size: u8) -> bool {
         let Some(map) = self.map() else { return false };
         map.grid().fits(at, size)
-            && (at.1..at.1 + size).all(|y| (at.0..at.0 + size).all(|x| map.passable(Tile(x, y))))
+            && (at.1..at.1 + size).all(|y| {
+                (at.0..at.0 + size).all(|x| {
+                    map.passable(Tile(x, y))
+                        && map
+                            .terrain(Tile(x, y))
+                            .is_some_and(crate::Terrain::buildable)
+                })
+            })
             && !self
                 .battle
                 .as_ref()

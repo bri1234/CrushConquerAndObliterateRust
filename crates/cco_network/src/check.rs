@@ -18,7 +18,7 @@ pub fn demo_order(game: &Replay, player: u8) -> Option<Intent> {
         let home = game.world().skirmish()?.layout.home(player);
         return Some(Intent::Move {
             unit: 1 + u32::from(player),
-            to: Tile(if player == 0 { 8 } else { 15 }, home.1),
+            to: Tile(if player == 0 { home.0 + 4 } else { home.0 - 4 }, home.1),
         });
     }
     let intent = demonstration(player, tick)?;

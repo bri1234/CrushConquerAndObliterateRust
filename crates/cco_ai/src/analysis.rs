@@ -53,8 +53,9 @@ impl Analysis {
         let reachable = |t: Tile| depth[t.1 as usize][t.0 as usize] != u16::MAX;
         let pads = [Product::Converter, Product::Factory].map(|item| {
             let (Tile(x, y), size) = layout.foundation(p, factions[p as usize], item).unwrap();
-            (x..x + size)
-                .all(|i| (y..y + size).all(|j| map.terrain(Tile(i, j)) == Some(Terrain::Sand)))
+            (x..x + size).all(|i| {
+                (y..y + size).all(|j| map.terrain(Tile(i, j)).is_some_and(Terrain::buildable))
+            })
         });
         if !reachable(end) || !reachable(layout.exits(p)[0]) {
             return Err("isolated scout or factory exit");

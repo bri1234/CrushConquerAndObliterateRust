@@ -23,7 +23,7 @@ try {
     foreach ($exe in 'cco_game.exe','cco_headless.exe') {
         Copy-Item -LiteralPath (Join-Path $bin $exe) -Destination $bundle
     }
-    foreach ($folder in 'docs','fixtures','assets') {
+    foreach ($folder in 'docs','fixtures','assets','local-maps') {
         New-Item -ItemType Directory -Path (Join-Path $bundle $folder) | Out-Null
     }
     foreach ($file in 'README.md','LICENSE','RUST_IMPLEMENTATION_PLAN.md','crates/cco_game/assets.sha256','scripts/verify-release.ps1') {
@@ -31,6 +31,8 @@ try {
     }
     Copy-Item -LiteralPath docs/release.md -Destination (Join-Path $bundle 'START-HERE.md')
     Copy-Item -Path docs/*.md,docs/*.png,docs/FONT-LICENSE.txt -Destination (Join-Path $bundle 'docs')
+    # Only the synthetic example belongs in the portable distribution.
+    Copy-Item -LiteralPath examples/ford.json -Destination (Join-Path $bundle 'local-maps/ford.json')
     Copy-Item -Path fixtures/*.json -Destination (Join-Path $bundle 'fixtures')
     foreach ($line in Get-Content crates/cco_game/assets.sha256) {
         if ($line -cnotmatch '^([a-f0-9]{64}) ([a-z0-9_]+/[a-z0-9_]+\.glb) ([A-Za-z0-9_]+/\S+)$') {throw "Invalid manifest entry $line"}

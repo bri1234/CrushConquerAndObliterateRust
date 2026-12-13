@@ -159,6 +159,18 @@ impl Map {
         if self.bases != layout.bases() || self.spawns != layout.spawns() {
             return Err(Error::Schedule("check headquarters and scout positions"));
         }
+        for p in 0..=1 {
+            for product in [Product::Converter, Product::Factory] {
+                let (Tile(x, y), size) = layout.foundation(p, MIRROR[p as usize], product).unwrap();
+                for j in y..y + size {
+                    for i in x..x + size {
+                        if !self.terrain(Tile(i, j)).is_some_and(Terrain::buildable) {
+                            return Err(Error::Schedule("unbuildable production pad"));
+                        }
+                    }
+                }
+            }
+        }
         if layout
             .reserved(MIRROR)
             .into_iter()
@@ -252,6 +264,7 @@ impl Map {
 
         Self {
             version: 1,
+            landmarks: vec![],
             rows: grid
                 .into_iter()
                 .map(|row| row.into_iter().collect())
@@ -263,6 +276,15 @@ impl Map {
 }
 
 impl Deployment {
+    /// Evaluate one orientation in a bounded eight by ten cell envelope.
+    /// The second camp is a placeholder until the pair passes validation.
+    pub(super) fn candidate(dimensions: [u8; 2], home: Tile) -> Self {
+        Self(Layout::Camps {
+            homes: [home; 2],
+            dimensions,
+        })
+    }
+
     /// Each camp needs an 8 by 10 envelope. Red faces the opposite direction.
     pub(super) fn camps(dimensions: [u8; 2], homes: [Tile; 2]) -> Result<Self, Error> {
         let [width, height] = dimensions.map(i16::from);
@@ -322,6 +344,7 @@ impl Map {
         }
         let map = Self {
             version: 1,
+            landmarks: vec![],
             rows,
             bases: layout.bases().into(),
             spawns: layout.spawns().into(),

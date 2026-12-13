@@ -2,11 +2,13 @@
 use super::{
     World,
     domain::{BuildingKind, ProductionKind},
-    formation::distances,
     navigation::Fog,
     skirmish::Skirmish,
 };
-use crate::{Product, Tile, map::Grid};
+use crate::{
+    Product, Tile,
+    map::{Grid, distances},
+};
 use serde::Serialize;
 use std::collections::VecDeque;
 
@@ -196,7 +198,10 @@ impl World {
                     .any(|u| !u.airborne() && u.position.tile() == t)
         };
         for t in square(at, size) {
-            if !clear(t) || blocked[t.index(grid)] {
+            if !clear(t)
+                || blocked[t.index(grid)]
+                || !map.terrain(t).is_some_and(crate::Terrain::buildable)
+            {
                 return Err(PlacementError::Blocked);
             }
             blocked[t.index(grid)] = true;

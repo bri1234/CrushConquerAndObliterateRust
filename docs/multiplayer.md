@@ -56,6 +56,18 @@ cargo run --locked -p cco_headless -- fixtures/network.json --save-at 80 target/
 cargo run --release --locked -p cco_headless -- fixtures/network.json --resume target/net-tick80.json
 ~~~
 
+## Imported terrain
+
+Pass a converted terrain file or its prepared scenario after the address.
+Both clients resolve the map independently. A matching map digest includes
+the complete grid, markers, assigned camps and wells. Paths may differ.
+The lobby still has two seats, even when a layout contains eight markers.
+
+~~~powershell
+cargo run --locked -- --host 127.0.0.1:47690 local-maps/multiplayer/mlti_01.json
+cargo run --locked -- --join 127.0.0.1:47690 local-maps/multiplayer/mlti_01.json
+~~~
+
 ## Lockstep protocol
 
 The Rust transport uses TCP with a four-byte big-endian size followed by

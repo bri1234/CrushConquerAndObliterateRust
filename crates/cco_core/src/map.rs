@@ -1,38 +1,14 @@
 //! Portable rectangular battlefields with terrain, resources and initial placements.
-use crate::{Error, Tile};
+use crate::{
+    Error, Tile,
+    landscape::{Landmark, Surface},
+};
 use serde::{Deserialize, Serialize};
 
 /// Side of the original Basin and the seeded river generator.
 pub const SIDE: u8 = 24;
-/// Row-major dimensions shared by navigation, vision and command validation.
-/// Both axes fit a byte. A complete path visits at most 65,025 cells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Grid {
-    pub width: u8,
-    pub height: u8,
-}
-
-impl Grid {
-    pub fn area(self) -> usize {
-        usize::from(self.width) * usize::from(self.height)
-    }
-
-    pub fn contains(self, Tile(x, y): Tile) -> bool {
-        x < self.width && y < self.height
-    }
-
-    /// Check the exclusive upper bounds without wrapping at the last tile.
-    pub fn fits(self, Tile(x, y): Tile, size: u8) -> bool {
-        size > 0
-            && x.checked_add(size).is_some_and(|end| end <= self.width)
-            && y.checked_add(size).is_some_and(|end| end <= self.height)
-    }
-
-    pub fn tile(self, i: usize) -> Tile {
-        let stride = usize::from(self.width);
-        Tile((i % stride) as u8, (i / stride) as u8)
-    }
-}
+mod grid;
+pub(crate) use grid::{Grid, distances, search};
 
 /// Surface and traversal class. Deposits reserve the entire tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +17,24 @@ pub enum Terrain {
     Rock,
     Water,
     Oil,
+    /// Imported terrain retains its movement mask and building exclusions.
+    Surface(Surface),
+}
+
+impl Terrain {
+    /// Ground vehicles use movement bit one on imported terrain.
+    pub fn traversable(self) -> bool {
+        match self {
+            Self::Sand => true,
+            Self::Surface(s) => s.movement_mask() & 1 != 0,
+            _ => false,
+        }
+    }
+
+    /// A building must have both ground access and construction permission.
+    pub fn buildable(self) -> bool {
+        self.traversable() && !matches!(self, Self::Surface(s) if !s.buildable())
+    }
 }
 
 /// An initial settlement with a square footprint.
@@ -68,6 +62,8 @@ pub struct Map {
     rows: Vec<String>,
     bases: Vec<Base>,
     spawns: Vec<Spawn>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    landmarks: Vec<Landmark>,
 }
 
 impl Tile {
@@ -162,6 +158,7 @@ impl Map {
         }
         Self {
             version: 1,
+            landmarks: vec![],
             rows,
             bases,
             spawns,
@@ -171,11 +168,18 @@ impl Map {
     /// Reject malformed terrain and overlapping or off-map actors.
     pub(crate) fn validate(&self) -> Result<(), Error> {
         let grid = self.grid();
-        if self.version != 1
+        if !matches!(self.version, 1 | 3)
+            || (self.version == 1 && !self.landmarks.is_empty())
+            || self.landmarks.iter().any(|m| {
+                m.at[0] >= 256 * u32::from(grid.width) || m.at[1] >= 256 * u32::from(grid.height)
+            })
             || grid.area() == 0
             || self.rows.len() > u8::MAX as usize
             || self.rows.iter().any(|r| {
-                r.len() != usize::from(grid.width) || !r.bytes().all(|c| b".#~o".contains(&c))
+                r.len() != usize::from(grid.width)
+                    || !r.bytes().all(|c| {
+                        b".#~o".contains(&c) || (self.version == 3 && Surface::decode(c).is_some())
+                    })
             })
         {
             return Err(Error::Schedule(
@@ -183,11 +187,11 @@ impl Map {
             ));
         }
         let mut occupied = vec![false; grid.area()];
-        for (owner, Tile(x, y), size) in self
+        for (owner, Tile(x, y), size, structure) in self
             .bases
             .iter()
-            .map(|b| (b.owner, b.at, b.size))
-            .chain(self.spawns.iter().map(|s| (s.owner, s.at, 1)))
+            .map(|b| (b.owner, b.at, b.size, true))
+            .chain(self.spawns.iter().map(|s| (s.owner, s.at, 1, false)))
         {
             if owner > 1 || !grid.fits(Tile(x, y), size) {
                 return Err(Error::Schedule("invalid owner or footprint"));
@@ -195,8 +199,13 @@ impl Map {
             for j in y..y + size {
                 for i in x..x + size {
                     let t = Tile(i, j);
-                    if self.terrain(t) != Some(Terrain::Sand)
-                        || std::mem::replace(&mut occupied[t.index(grid)], true)
+                    if !self.terrain(t).is_some_and(|k| {
+                        if !structure {
+                            k.traversable()
+                        } else {
+                            k.buildable()
+                        }
+                    }) || std::mem::replace(&mut occupied[t.index(grid)], true)
                     {
                         return Err(Error::Schedule("occupied or impassable spawn"));
                     }
@@ -216,13 +225,20 @@ impl Map {
             b'#' => Some(Terrain::Rock),
             b'~' => Some(Terrain::Water),
             b'o' => Some(Terrain::Oil),
+            &c if self.version == 3 => Surface::decode(c).map(Terrain::Surface),
             _ => None,
         }
     }
 
+    /// Source markers in 1/256 tile units. Additional camp wells are gameplay only.
+    pub fn landmarks(&self) -> &[Landmark] {
+        &self.landmarks
+    }
+
     /// Static passability excludes all building footprints.
     pub fn passable(&self, t: Tile) -> bool {
-        self.terrain(t) == Some(Terrain::Sand) && !self.bases.iter().any(|b| t.within(b.at, b.size))
+        self.terrain(t).is_some_and(Terrain::traversable)
+            && !self.bases.iter().any(|b| t.within(b.at, b.size))
     }
 
     /// Authored settlements in file order.
@@ -268,6 +284,9 @@ impl Map {
                     Terrain::Water => "~",
                     Terrain::Oil => "o",
                     Terrain::Rock => "#",
+                    Terrain::Surface(_) => {
+                        return Err(Error::Schedule("edit surfaces in the source layout"));
+                    }
                 };
                 let x = usize::from(at.0);
                 next.rows[usize::from(at.1)].replace_range(x..x + 1, id);
@@ -286,4 +305,5 @@ impl Map {
 }
 
 mod arena;
+mod scenario;
 pub use arena::Deployment;

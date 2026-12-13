@@ -11,7 +11,7 @@ use std::{
 pub enum Arena {
     #[default]
     Basin,
-    Document(Map),
+    Document(Map, String),
     Random(u64),
 }
 
@@ -21,11 +21,12 @@ impl Arena {
         if let Some(value) = path.to_str().and_then(|s| s.strip_prefix("random:")) {
             return Ok(Self::Random(value.parse()?));
         }
-        let map = Map::parse(&std::fs::read(path)?)?;
+        let name = short_name(std::path::Path::new(&path));
+        let map = cco_core::landscape::MapFile::parse(&std::fs::read(path)?)?.into_battle()?;
         for p in 0..=1 {
             cco_ai::Analysis::scan(&map, p)?;
         }
-        Ok(Self::Document(map))
+        Ok(Self::Document(map, name))
     }
 
     /// The clock supplies only a short, shareable menu choice before tick zero.
@@ -47,7 +48,7 @@ impl Arena {
     pub fn resolve(&self) -> (Map, u64) {
         match self {
             Self::Basin => (Map::basin(), 9),
-            Self::Document(map) => (map.clone(), 9),
+            Self::Document(map, _) => (map.clone(), 9),
             Self::Random(seed) => (Map::arena(*seed), *seed),
         }
     }
@@ -56,8 +57,21 @@ impl Arena {
     pub fn title(&self) -> String {
         match self {
             Self::Basin => "The Basin".into(),
-            Self::Document(_) => "Custom map".into(),
+            Self::Document(m, name) => {
+                let [w, h] = m.dimensions();
+                format!("{name}  {w} x {h}")
+            }
             Self::Random(seed) => format!("Seed {seed}"),
         }
     }
+}
+
+/// Keep the sidebar title short even for a long user-selected path.
+pub fn short_name(path: &std::path::Path) -> String {
+    path.file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .chars()
+        .take(14)
+        .collect()
 }

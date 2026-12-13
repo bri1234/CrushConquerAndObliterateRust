@@ -1,6 +1,9 @@
 //! Resolve one group gesture into deterministic, individually reachable goals.
 use super::World;
-use crate::{Tile, map::Grid};
+use crate::{
+    Tile,
+    map::{Grid, distances, search},
+};
 use std::{cmp::Reverse, collections::VecDeque};
 
 /// Alignment in map coordinates. Compact grows in square rings.
@@ -26,32 +29,6 @@ impl Formation {
             center.distance(at),
         )
     }
-}
-
-/// Shortest static routes from one unit. Mobile actors never disconnect terrain.
-pub(super) fn distances(grid: Grid, start: Tile, blocked: &[bool]) -> Vec<u16> {
-    search(grid, start, blocked, &mut VecDeque::new())
-}
-
-/// Each search visits a cell at most once. Reuse the frontier across a group.
-fn search(grid: Grid, start: Tile, blocked: &[bool], queue: &mut VecDeque<Tile>) -> Vec<u16> {
-    let mut depth = vec![u16::MAX; grid.area()];
-    depth[start.index(grid)] = 0;
-    queue.clear();
-    queue.push_back(start);
-    while let Some(at) = queue.pop_front() {
-        for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
-            let next = Tile(at.0.wrapping_add_signed(dx), at.1.wrapping_add_signed(dy));
-            if grid.contains(next)
-                && !blocked[next.index(grid)]
-                && depth[next.index(grid)] == u16::MAX
-            {
-                depth[next.index(grid)] = depth[at.index(grid)] + 1;
-                queue.push_back(next);
-            }
-        }
-    }
-    depth
 }
 
 /// Sort candidate tiles once per connected region, best rank last. Removal

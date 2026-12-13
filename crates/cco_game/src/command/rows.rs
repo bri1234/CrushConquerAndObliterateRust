@@ -27,7 +27,10 @@ pub(super) fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
     );
 
     match game.phase {
-        Phase::Setup => setup(game, b, us, sound),
+        Phase::Setup => match &game.opponent.catalog {
+            Some(list) => list.rows(),
+            None => setup(game, b, us, sound),
+        },
         Phase::Paused => vec![
             Item::label("PAUSED", 27., 66., CYAN),
             Item::label(
@@ -159,7 +162,8 @@ fn setup(game: &Match, b: &Skirmish, us: &Side, sound: Item) -> Vec<Item> {
 
     vec![
         Item::label("SKIRMISH    /    FACTION SETUP", 14., 38., CYAN),
-        Item::label(game.opponent.arena.title(), 25., 46., Color::WHITE),
+        Item::label(game.opponent.arena.title(), 21., 46., Color::WHITE),
+        Item::button("[C]       Choose a local map", KeyCode::KeyC, Intent::Maps),
         Item::button(
             "[R]       Generate a new map",
             KeyCode::KeyR,

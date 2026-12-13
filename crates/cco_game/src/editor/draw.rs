@@ -31,6 +31,7 @@ fn raster(map: &Map, view: View, hover: Option<Tile>, image: &mut Image) {
             let spawn = map.spawns().iter().find(|s| s.at == t);
             let color = match kind {
                 Terrain::Sand => [180, 148, 105],
+                Terrain::Surface(surface) => crate::palette::color(surface, view.access),
                 Terrain::Rock => [87, 79, 74],
                 Terrain::Water => [28, 101, 132],
                 Terrain::Oil => [243, 178, 53],
@@ -117,7 +118,7 @@ fn label(doc: &Document, i: usize, hover: Option<Tile>) -> (f32, f32, f32, Strin
         }
         11 => {
             let text = if layout.is_some() {
-                "F2  Save    F3  Reload    Z  Undo\nPage Up / Down  Zoom    Arrows  Pan\nHome  Fit    P  Ground access\nMiddle  Sample    Right  Clear"
+                "F2  Save    F3  Reload    Z  Undo\nPage Up / Down  Zoom    Arrows  Pan\nHome  Fit    P  Ground access\nF5  Navigation    F6  Skirmish"
             } else {
                 "F2   Save        F3   Reload\nF5   Navigation  F6   Skirmish\nZ    Undo        RMB  Sand\nDrag to paint. Use 9 before moving HQ."
             };
@@ -181,7 +182,7 @@ pub(super) fn draw(
         let (y, h, size, title) = label(&doc, *i, hover);
         let selected = doc.sample.is_none() && *i == doc.brush + 2;
         if (2..=10).contains(i) && matches!(doc.map, MapFile::Layout(_)) {
-            let [r, g, b] = landscape::color(landscape::BRUSHES[*i - 2], false);
+            let [r, g, b] = crate::palette::color(landscape::BRUSHES[*i - 2], false);
             node.border.left = px(12. * l.scale);
             *border = BorderColor::all(Color::srgb_u8(r, g, b));
         } else {

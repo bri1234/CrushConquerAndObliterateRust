@@ -392,3 +392,51 @@ fn glider_shortcut_board_and_unload_share_the_game_commands() {
             .is_some()
     );
 }
+
+#[test]
+fn local_browser_handles_bad_documents_pages_and_skirmish_setup() {
+    use cco_core::landscape::{Landscape, Surface};
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!(
+        "cco-browser-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let layout = Landscape::new(32, 16, vec![vec![Surface::Open; 32]; 16], vec![]).unwrap();
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::KeyC);
+    press(&mut app, KeyCode::Escape);
+    assert!(app.world().resource::<Match>().opponent.catalog.is_none());
+    fs::write(dir.join("report.json"), "{}").unwrap();
+    let sub = dir.join("singleplayer");
+    fs::create_dir(&sub).unwrap();
+    for i in 0..9 {
+        fs::write(
+            sub.join(format!("{i}.json")),
+            if i == 8 { layout.document() } else { vec![] },
+        )
+        .unwrap();
+    }
+    app.world_mut().resource_mut::<Match>().opponent.catalog = Some(catalog::Catalog::open(&dir));
+    press(&mut app, KeyCode::Digit1);
+    assert!(app.world().resource::<Match>().opponent.catalog.is_some());
+    press(&mut app, KeyCode::PageDown);
+    press(&mut app, KeyCode::Digit1);
+    press(&mut app, KeyCode::Enter);
+    let game = app.world().resource::<Match>();
+    assert_eq!(
+        game.replay.world().map().unwrap(),
+        &layout.skirmish().unwrap()
+    );
+    assert!(game.opponent.brain.is_some() && game.phase == Phase::Running);
+    for i in 0..9 {
+        fs::remove_file(sub.join(format!("{i}.json"))).unwrap();
+    }
+    fs::remove_dir(sub).unwrap();
+    fs::remove_file(dir.join("report.json")).unwrap();
+    fs::remove_dir(dir).unwrap();
+}

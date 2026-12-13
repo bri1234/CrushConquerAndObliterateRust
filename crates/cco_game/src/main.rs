@@ -9,6 +9,7 @@ mod effects;
 mod field;
 mod models;
 mod online;
+mod palette;
 mod smoke;
 mod view;
 mod visuals;
@@ -105,7 +106,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(flag) if flag == "--map" => {
             let path = args.next().ok_or("expected a map path")?;
             (
-                Replay::battlefield(cco_core::Map::parse(&std::fs::read(path)?)?, 9)?,
+                Replay::battlefield(
+                    cco_core::landscape::MapFile::parse(&std::fs::read(path)?)?.into_battle()?,
+                    9,
+                )?,
                 false,
             )
         }
