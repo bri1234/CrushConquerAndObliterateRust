@@ -4,7 +4,7 @@ This is a local release candidate for Windows x86-64. Use a current graphics
 driver with Vulkan or DirectX 12 support. Extract the entire ZIP into a writable
 folder. Keep the two executables, assets and documentation together.
 Open **cco_game.exe** and press **Enter** for a Series 9 skirmish. The game
-loads its 39 verified GLBs beside the executable. Rust, Blender, .NET and
+loads its 51 verified GLBs beside the executable. Rust, Blender, .NET and
 the original game files are not part of the runtime setup.
 
 ## Play

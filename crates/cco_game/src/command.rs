@@ -148,18 +148,38 @@ impl Item {
     }
 }
 
-/// Page selection affects the visible buttons. Number keys always refer to
-/// the same product, including when a different page is open.
-const PRODUCTS: [(KeyCode, Product); 9] = [
-    (KeyCode::Digit1, Product::Converter),
-    (KeyCode::Digit2, Product::Factory),
-    (KeyCode::Digit3, Product::Scout),
-    (KeyCode::Digit4, Product::Striker),
-    (KeyCode::Digit5, Product::Turbine),
-    (KeyCode::Digit6, Product::Depot),
-    (KeyCode::Digit7, Product::Reaper),
-    (KeyCode::Digit8, Product::SysTech),
-    (KeyCode::Digit9, Product::Glider),
+/// Permanent keyboard bindings. Each page contains at most five rows.
+type Shortcut = (KeyCode, &'static str, Product);
+const PAGES: &[(&str, &[Shortcut])] = &[
+    (
+        "Basics",
+        &[
+            (KeyCode::Digit1, "1", Product::Converter),
+            (KeyCode::Digit2, "2", Product::Factory),
+            (KeyCode::Digit3, "3", Product::Scout),
+            (KeyCode::Digit4, "4", Product::Striker),
+        ],
+    ),
+    (
+        "Advanced",
+        &[
+            (KeyCode::Digit5, "5", Product::Turbine),
+            (KeyCode::Digit6, "6", Product::Depot),
+            (KeyCode::Digit7, "7", Product::Reaper),
+            (KeyCode::Digit8, "8", Product::SysTech),
+            (KeyCode::Digit9, "9", Product::Glider),
+        ],
+    ),
+    (
+        "Industry",
+        &[
+            (KeyCode::KeyJ, "J", Product::Lab),
+            (KeyCode::KeyK, "K", Product::MacroFactory),
+            (KeyCode::KeyN, "N", Product::Seeder),
+            (KeyCode::KeyV, "V", Product::Bulwark),
+            (KeyCode::KeyY, "Y", Product::Radiator),
+        ],
+    ),
 ];
 
 /// Process the chosen row before world input. Freeze simulation and interpolation together.
@@ -206,7 +226,10 @@ pub fn panel(
     if !modal
         && game.replay.world().skirmish().is_some()
         && !game.playback
-        && let Some(&(_, item)) = PRODUCTS.iter().find(|(key, _)| keys.just_pressed(*key))
+        && let Some(&(_, _, item)) = PAGES
+            .iter()
+            .flat_map(|(_, page)| page.iter())
+            .find(|(key, _, _)| keys.just_pressed(*key))
     {
         action = Some(Intent::Order(Action::Purchase(item)));
     }
@@ -378,14 +401,9 @@ fn dispatch(
             *controls = Controls::new(game.replay.world(), 0);
         }
         Intent::Catalog => {
-            controls.advanced = !controls.advanced;
+            controls.page = (controls.page + 1) % PAGES.len();
             controls.placing = None;
-            game.feedback = if controls.advanced {
-                "5 speed / 6 repair / 9 air"
-            } else {
-                "Basic production"
-            }
-            .into();
+            game.feedback = PAGES[controls.page].0.into();
         }
         Intent::Placement => {
             controls.manual = !controls.manual;

@@ -82,6 +82,9 @@ pub enum UnitKind {
     Reaper,
     SysTech,
     Glider,
+    Seeder,
+    Bulwark,
+    Radiator,
 }
 
 /// A unit order can never occupy a building site.
@@ -92,6 +95,8 @@ pub enum BuildingKind {
     Factory,
     Turbine,
     Depot,
+    Lab,
+    MacroFactory,
 }
 
 impl From<UnitKind> for Product {
@@ -102,6 +107,9 @@ impl From<UnitKind> for Product {
             UnitKind::Reaper => Self::Reaper,
             UnitKind::SysTech => Self::SysTech,
             UnitKind::Glider => Self::Glider,
+            UnitKind::Seeder => Self::Seeder,
+            UnitKind::Bulwark => Self::Bulwark,
+            UnitKind::Radiator => Self::Radiator,
         }
     }
 }
@@ -113,6 +121,8 @@ impl From<BuildingKind> for Product {
             BuildingKind::Factory => Self::Factory,
             BuildingKind::Turbine => Self::Turbine,
             BuildingKind::Depot => Self::Depot,
+            BuildingKind::Lab => Self::Lab,
+            BuildingKind::MacroFactory => Self::MacroFactory,
         }
     }
 }
@@ -133,10 +143,15 @@ impl Product {
             Self::Reaper => Mobile(UnitKind::Reaper),
             Self::SysTech => Mobile(UnitKind::SysTech),
             Self::Glider => Mobile(UnitKind::Glider),
+            Self::Seeder => Mobile(UnitKind::Seeder),
+            Self::Bulwark => Mobile(UnitKind::Bulwark),
+            Self::Radiator => Mobile(UnitKind::Radiator),
             Self::Converter => Structure(BuildingKind::Converter),
             Self::Factory => Structure(BuildingKind::Factory),
             Self::Turbine => Structure(BuildingKind::Turbine),
             Self::Depot => Structure(BuildingKind::Depot),
+            Self::Lab => Structure(BuildingKind::Lab),
+            Self::MacroFactory => Structure(BuildingKind::MacroFactory),
         }
     }
 }

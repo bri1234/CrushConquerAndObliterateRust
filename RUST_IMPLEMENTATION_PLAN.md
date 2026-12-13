@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M22 and M23 are complete. See [replay review](docs/review.md). See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M24 is complete. See [industry](docs/skirmish.md#industry). See [replay review](docs/review.md). See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -446,6 +446,38 @@ linear simulation for old and current formats. Verify controls in the client.
 **Result** — The [viewer](docs/review.md) supports keyboard and pointer
 navigation on mapped recordings from versions 1 to 4. See
 [verification](docs/verification.md#m23).
+
+### M24 — Expand the Series 9 roster
+
+- Stage project models for two additional production sites and three mobile
+  roles. Provide independent temporary copies for Survivors and Mutants.
+- Use authoritative prerequisites, placement, deployment, transport and
+  the existing FIFO. Expose all new roles through keyboard and panel input.
+
+**Exit criteria** — Verify legal and rejected orders, exit allocation, costs,
+model integrity, distinct team paths, checkpoint recovery and playback.
+
+**Result** — [Industry](docs/skirmish.md#industry) adds two buildings and
+three units. The tick 85 checkpoint restores while the macro factory is
+under construction. Playback ends at tick 220 with hash `6e7b5ba03418c5ef`.
+
+### M25 — Add a technology tree and building upgrades
+
+- Research economic and production improvements at the lab, with visible
+  prerequisites, costs and progress. Keep each upgrade unique per side.
+- Apply bonuses only on completion. Support cancellation and save recovery.
+
+**Exit criteria** — Verify dependencies, effects, duplicate rejection,
+refunds, independent teams, AI-safe state, multiplayer and replay hashes.
+
+### M26 — Build defensive towers and walls
+
+- Place several independent defenses, protect supply and deployment routes
+  and allow attacks to destroy defenses. Resolve automatic fire deterministically.
+- Render construction, health and coverage using the same view as placement.
+
+**Exit criteria** — Verify repeated placement and cancellation, visibility,
+target choice, simultaneous damage, cleared cells, network and playback.
 
 ## Engineering and documentation standards
 

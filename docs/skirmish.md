@@ -117,6 +117,28 @@ toward Blue. Both commanders use the same pricing and queue rules. Destroy
 the opposing HQ to win. At 1,800 ticks remaining HQ integrity decides the
 match. Equal values produce a draw, including simultaneous destruction.
 
+## Industry
+
+Press **Tab** to cycle production pages. The shortcut for each product
+works from any page. **J** and **K** start a placement preview. Left-click
+a valid site or press **Esc**. Sites are two tiles square and require at
+least one reachable exit at each factory. Only finished buildings satisfy
+prerequisites. These are provisional normal-speed values for Series 9
+and both placeholder factions. Relay retains its original catalog.
+
+| Key | Product | Needs | Credits | Ticks | HP | Transport places |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| J | Lab | Converter | 60 | 16 | — | — |
+| K | Macro factory | Factory | 105 | 24 | — | — |
+| N | Seeder | Factory and lab | 25 | 7 | 9 | 1 |
+| V | Bulwark | Macro factory | 110 | 26 | 48 | 6 |
+| Y | Radiator | Macro factory and lab | 75 | 17 | 18 | 4 |
+
+The Seeder shares quadrants with friendly infantry and leaves the regular
+factory. The two heavy units use the macro factory perimeter. A blocked
+exit stalls the prepaid order until a free tile becomes available.
+Play `fixtures/industry.json` to see all five additions.
+
 ## Save and resume
 
 Press **F5** during an offline skirmish or use **Save game** in the

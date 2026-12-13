@@ -86,6 +86,17 @@ impl Skirmish {
             .map_or_else(Vec::new, |(at, _)| exits(self.layout.grid(), at, p))
     }
 
+    /// Heavy units deploy at the macro factory and use the same exit order
+    /// as the starter factory, including rotation for the red seat.
+    pub fn production_exits(&self, p: u8, item: Product) -> Vec<Tile> {
+        if matches!(item, Product::Bulwark | Product::Radiator) {
+            self.foundation(p, Product::MacroFactory)
+                .map_or_else(Vec::new, |(at, _)| exits(self.layout.grid(), at, p))
+        } else {
+            self.exits(p)
+        }
+    }
+
     /// Keep a default pad clear until its replacement finishes, so cancellation
     /// can always restore the original build option without displacing units.
     fn reservations(&self, except: Option<(u8, Product)>) -> Vec<Tile> {
@@ -224,7 +235,20 @@ impl World {
             } else {
                 battle.exits(seat)
             };
-            if !perimeter.iter().any(|t| routes[t.index(grid)] != u16::MAX) {
+            let reachable = |t: &Tile| routes[t.index(grid)] != u16::MAX;
+            if !perimeter.iter().any(reachable) {
+                return Err(PlacementError::NoExit);
+            }
+            let heavy = if seat == p && item == Product::MacroFactory {
+                Some(at)
+            } else {
+                battle
+                    .foundation(seat, Product::MacroFactory)
+                    .map(|(at, _)| at)
+            };
+            if let Some(origin) = heavy
+                && !exits(grid, origin, seat).iter().any(reachable)
+            {
                 return Err(PlacementError::NoExit);
             }
         }

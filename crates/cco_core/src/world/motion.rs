@@ -65,11 +65,13 @@ impl Position {
 }
 
 impl UnitKind {
+    /// Friendly ground personnel can share a destination quadrant.
+    pub(super) fn small(self) -> bool {
+        matches!(self, Self::SysTech | Self::Seeder)
+    }
+
     pub(in crate::world) fn spawn_position(self, t: Tile, subcells: bool) -> Position {
-        Position::anchor(
-            t,
-            (subcells && self == Self::SysTech).then_some(Slot::NorthWest),
-        )
+        Position::anchor(t, (subcells && self.small()).then_some(Slot::NorthWest))
     }
 }
 
@@ -80,7 +82,7 @@ impl Unit {
         if let Some(step) = self.crossing {
             return step.from;
         }
-        if self.kind != UnitKind::SysTech {
+        if !self.kind.small() {
             return self.position.tile();
         }
         let round = |x: i64| ((x + ONE / 2) >> 32) as u8;
@@ -129,7 +131,7 @@ impl Unit {
             return (step.to, step.slot);
         }
         let at = self.cell();
-        let slot = if self.kind == UnitKind::SysTech {
+        let slot = if self.kind.small() {
             Slot::ORDER
                 .into_iter()
                 .find(|&s| Position::anchor(at, Some(s)) == self.position)
@@ -140,7 +142,7 @@ impl Unit {
     }
 }
 
-/// A nonzero mask is shareable only by SysTechs of the same owner.
+/// A nonzero mask is shareable only by personnel of the same owner.
 fn available(mask: u8, owner: PlayerId) -> Option<Slot> {
     let own = 0x0f << (u8::from(owner) * 4);
     if mask & !own != 0 {
@@ -189,7 +191,7 @@ impl Field {
             };
             let from = u.cell();
             let end = goal.index(grid);
-            let small = u.kind == UnitKind::SysTech;
+            let small = u.kind.small();
             // Share only the destination. Other occupied cells stay obstacles.
             let shared = small && masks[end] != 0 && available(masks[end], u.owner).is_some();
             if shared {

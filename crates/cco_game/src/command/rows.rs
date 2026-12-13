@@ -1,5 +1,5 @@
 //! Build presentation rows without changing the simulation or handling input.
-use super::{Controls, Intent, Item, Match, PRODUCTS, Phase};
+use super::{Controls, Intent, Item, Match, PAGES, Phase};
 use bevy::prelude::*;
 use cco_core::{Action, Faction, Outcome, Product, Side, Skirmish};
 
@@ -263,24 +263,15 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
     ];
     if !game.playback {
         let expanded = us.faction != Faction::Relay;
+        let page = if expanded { controls.page } else { 0 };
         if expanded {
             list.push(Item::button(
-                if controls.advanced {
-                    "[Tab] Show basics"
-                } else {
-                    "[Tab] More units/sites"
-                },
+                format!("[Tab] Next: {}", PAGES[(page + 1) % PAGES.len()].0),
                 KeyCode::Tab,
                 Intent::Catalog,
             ));
         }
-        let first = if expanded && controls.advanced { 4 } else { 0 };
-        for (i, (key, item)) in PRODUCTS
-            .into_iter()
-            .enumerate()
-            .skip(first)
-            .take(if first == 0 { 4 } else { 5 })
-        {
+        for &(key, label, item) in PAGES[page].1 {
             let name = us.faction.product(item).name;
             let state = if us.built(item) {
                 "Built".to_owned()
@@ -288,7 +279,7 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
                 us.price(item).to_string()
             };
             let mut row = Item::button(
-                format!("[{}] {:<11} {:>5}", i + 1, name, state),
+                format!("[{label}] {name:<13} {state:>3}"),
                 key,
                 Intent::Order(Action::Purchase(item)),
             );

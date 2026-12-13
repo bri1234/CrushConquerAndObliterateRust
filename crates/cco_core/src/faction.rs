@@ -81,7 +81,10 @@ const fn mobile(
     }
 }
 
-use Product::{Converter, Depot, Factory, Glider, Reaper, Scout, Striker, SysTech, Turbine};
+use Product::{
+    Bulwark, Converter, Depot, Factory, Glider, Lab, MacroFactory, Radiator, Reaper, Scout, Seeder,
+    Striker, SysTech, Turbine,
+};
 
 /// Prices and timings for the expanded project roster. Site dependencies
 /// are evaluated at order time, including mobile production bonuses.
@@ -90,6 +93,12 @@ const DEPOT: Blueprint = site("Depot", 80, 20, 2, &[Factory]);
 const REAPER: Blueprint = mobile("Reaper", 95, 22, 32, 7, &[Factory, Turbine]);
 const GLIDER: Blueprint = mobile("Glider", 100, 20, 28, 0, &[Factory]);
 const TECH: Blueprint = mobile("SysTech", 45, 13, 12, 0, &[Factory, Depot]);
+
+const LAB: Blueprint = site("Lab", 60, 16, 2, &[Converter]);
+const MACRO: Blueprint = site("Macro factory", 105, 24, 2, &[Factory]);
+const SEEDER: Blueprint = mobile("Seeder", 25, 7, 9, 2, &[Factory, Lab]);
+const BULWARK: Blueprint = mobile("Bulwark", 110, 26, 48, 8, &[MacroFactory]);
+const RADIATOR: Blueprint = mobile("Radiator", 75, 17, 18, 6, &[MacroFactory, Lab]);
 
 /// Original M4 values, including the production sequence used by the script.
 const SERIES9: Rules = Rules {
@@ -168,6 +177,11 @@ impl Faction {
             Reaper => &REAPER,
             SysTech => &TECH,
             Glider => &GLIDER,
+            Lab => &LAB,
+            MacroFactory => &MACRO,
+            Seeder => &SEEDER,
+            Bulwark => &BULWARK,
+            Radiator => &RADIATOR,
         }
     }
 

@@ -120,6 +120,12 @@ if ($roster -notmatch '(?m)^185 d6407ed345079ef7 ') {throw 'Advanced roster repl
 if ((Get-Item -LiteralPath (Join-Path $work 'target/roster.png')).Length -lt 1024) {throw 'Missing roster capture'}
 Write-Output 'Verified Series 9 expansion at tick 185 and captured the four advanced roles.'
 
+Copy-Item -LiteralPath (Join-Path $root 'fixtures/industry.json') -Destination (Join-Path $work 'target/industry.json')
+$industry = Complete-CcoCheck (Start-CcoCheck 'industry' 'target/industry.json' 'industry')
+if ($industry -notmatch '(?m)^220 6e7b5ba03418c5ef ') {throw 'Industry replay mismatch'}
+if ((Get-Item -LiteralPath (Join-Path $work 'target/industry.png')).Length -lt 1024) {throw 'Missing industry capture'}
+Write-Output 'Verified both factories and all three additional mobile roles.'
+
 # Verify queued movement in the simulator and a complete flight in the graphical client.
 Copy-Item -LiteralPath (Join-Path $root 'fixtures/waypoints.json') -Destination (Join-Path $work 'target/waypoints.json')
 $route = Complete-CcoCheck (Start-CcoCheck 'waypoints' 'target/waypoints.json' 'release' 'cco_headless.exe')

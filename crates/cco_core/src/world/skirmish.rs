@@ -52,20 +52,38 @@ pub enum Product {
     Reaper,
     SysTech,
     Glider,
+    Lab,
+    MacroFactory,
+    Seeder,
+    Bulwark,
+    Radiator,
 }
 
 impl Product {
     /// All structures that can have a live preview and a persistent model.
-    pub const BUILDINGS: [Self; 4] = [Self::Converter, Self::Factory, Self::Turbine, Self::Depot];
+    pub const BUILDINGS: [Self; 6] = [
+        Self::Converter,
+        Self::Factory,
+        Self::Turbine,
+        Self::Depot,
+        Self::Lab,
+        Self::MacroFactory,
+    ];
 
     /// Additional sites always need an explicit location.
     pub fn needs_site(self) -> bool {
-        matches!(self, Self::Turbine | Self::Depot)
+        matches!(
+            self,
+            Self::Turbine | Self::Depot | Self::Lab | Self::MacroFactory
+        )
     }
 
     /// The advanced page is shared by Series 9 and its temporary stand-ins.
     pub fn advanced(self) -> bool {
-        self.needs_site() || matches!(self, Self::Reaper | Self::SysTech | Self::Glider)
+        !matches!(
+            self,
+            Self::Converter | Self::Factory | Self::Scout | Self::Striker
+        )
     }
 
     /// Unmodified Series 9 price for legacy callers.
@@ -202,6 +220,8 @@ impl Side {
                 Product::Factory => "Build site 2 first",
                 Product::Turbine => "Build a turbine first",
                 Product::Depot => "Build a depot first",
+                Product::Lab => "Build a lab first",
+                Product::MacroFactory => "Build a macro factory",
                 _ => "Build site 1 first",
             });
         }

@@ -286,7 +286,7 @@ fn advanced_shortcuts_open_a_site_preview_even_in_auto_mode() {
     }
     press(&mut app, KeyCode::Tab);
     let controls = app.world().resource::<Controls>();
-    assert!(controls.advanced && !controls.manual);
+    assert!(controls.page == 1 && !controls.manual);
     press(&mut app, KeyCode::Digit5);
     assert_eq!(
         app.world().resource::<Controls>().placing,
@@ -540,4 +540,28 @@ fn failed_save_and_corrupt_load_leave_last_good_state_intact() {
     press(&mut app, KeyCode::F8);
     assert_eq!(app.world().resource::<Match>().revision, 1);
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn industry_page_and_hotkeys_share_the_placement_path() {
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Digit1);
+    for _ in 0..15 {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    let controls = app.world().resource::<Controls>();
+    assert_eq!(PAGES[controls.page].0, "Industry");
+    assert!(
+        rows(app.world().resource::<Match>(), controls)
+            .iter()
+            .any(|r| r.text.contains("Macro factory"))
+    );
+    press(&mut app, KeyCode::KeyJ);
+    assert_eq!(
+        app.world().resource::<Controls>().placing,
+        Some(Product::Lab)
+    );
 }

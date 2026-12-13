@@ -48,8 +48,8 @@ clear pending legs immediately and let the current edge finish. Combat
 and sight use the last reached cell. Gliders and the automatic oil route
 retain their original timing.
 
-In compact formation, a group of SysTechs can share a destination with
-friendly SysTechs. The four quarter-tile offsets follow the reference
+In compact formation, Seeders and SysTechs can share a destination with
+friendly infantry. The four quarter-tile offsets follow the reference
 order of northwest, southeast, northeast and southwest. The fifth unit
 spills into a neighboring cell. Line, column and mixed ground selections
 still spread out. Vehicles and opponents cannot take a free quadrant.

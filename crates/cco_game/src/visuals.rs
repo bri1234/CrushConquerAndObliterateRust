@@ -9,7 +9,7 @@ pub struct Visual {
     pub clip: Option<usize>,
 }
 
-/// All factions provide six basic roles. The five advanced models are optional.
+/// All factions provide six basic roles. The additional models are optional.
 pub struct Roster {
     pub hq: Visual,
     pub tanker: Visual,
@@ -17,7 +17,7 @@ pub struct Roster {
     factory: Visual,
     scout: Visual,
     striker: Visual,
-    advanced: Option<[Visual; 5]>,
+    advanced: Option<[Visual; 10]>,
 }
 
 impl Roster {
@@ -33,6 +33,11 @@ impl Roster {
             Product::Reaper => self.advanced?[2],
             Product::SysTech => self.advanced?[3],
             Product::Glider => self.advanced?[4],
+            Product::Lab => self.advanced?[5],
+            Product::MacroFactory => self.advanced?[6],
+            Product::Seeder => self.advanced?[7],
+            Product::Bulwark => self.advanced?[8],
+            Product::Radiator => self.advanced?[9],
         })
     }
 
@@ -63,6 +68,11 @@ const SERIES9: Roster = Roster {
         model("series9/schnitter.glb", 0.44, Some(0)),
         model("series9/systech.glb", 0.43, Some(0)),
         model("series9/transportgleiter.glb", 0.40, Some(0)),
+        model("series9/schuppen.glb", 0.23, None),
+        model("series9/makroboterfabrik.glb", 0.24, None),
+        model("series9/saatstreuer.glb", 0.39, Some(0)),
+        model("series9/robopanzer.glb", 0.38, Some(0)),
+        model("series9/radiator.glb", 0.46, Some(0)),
     ]),
     hq: model("series9/rechenzentrum.glb", 1. / 4.4, None),
     converter: model("series9/energiekonverter.glb", 0.245, None),
@@ -87,6 +97,11 @@ static SURVIVORS: Roster = Roster {
         model("survivors/schnitter.glb", 0.44, Some(0)),
         model("survivors/systech.glb", 0.43, Some(0)),
         model("survivors/transportgleiter.glb", 0.40, Some(0)),
+        model("survivors/schuppen.glb", 0.23, None),
+        model("survivors/makroboterfabrik.glb", 0.24, None),
+        model("survivors/saatstreuer.glb", 0.39, Some(0)),
+        model("survivors/robopanzer.glb", 0.38, Some(0)),
+        model("survivors/radiator.glb", 0.46, Some(0)),
     ]),
     hq: SERIES9.hq.with_file("survivors/rechenzentrum.glb"),
     converter: SERIES9
@@ -106,6 +121,11 @@ static MUTANTS: Roster = Roster {
         model("mutants/schnitter.glb", 0.44, Some(0)),
         model("mutants/systech.glb", 0.43, Some(0)),
         model("mutants/transportgleiter.glb", 0.40, Some(0)),
+        model("mutants/schuppen.glb", 0.23, None),
+        model("mutants/makroboterfabrik.glb", 0.24, None),
+        model("mutants/saatstreuer.glb", 0.39, Some(0)),
+        model("mutants/robopanzer.glb", 0.38, Some(0)),
+        model("mutants/radiator.glb", 0.46, Some(0)),
     ]),
     hq: SERIES9.hq.with_file("mutants/rechenzentrum.glb"),
     converter: SERIES9.converter.with_file("mutants/energiekonverter.glb"),
@@ -150,6 +170,11 @@ mod tests {
                 Product::Reaper,
                 Product::SysTech,
                 Product::Glider,
+                Product::Lab,
+                Product::MacroFactory,
+                Product::Seeder,
+                Product::Bulwark,
+                Product::Radiator,
             ] {
                 assert_eq!(
                     roster(faction).product(product).is_some(),
@@ -167,7 +192,7 @@ mod tests {
         ] {
             let paths: Vec<_> = roster(faction).all().map(|visual| visual.file).collect();
             assert!(paths.iter().all(|path| path.starts_with(prefix)));
-            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 11);
+            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 16);
         }
     }
 

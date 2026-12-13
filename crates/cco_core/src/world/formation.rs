@@ -75,7 +75,7 @@ impl Region {
 }
 
 impl World {
-    /// Choose destinations for owned units. Compact SysTech groups share cells. Only visible contacts can
+    /// Choose destinations for owned units. Compact infantry groups share cells. Only visible contacts can
     /// displace a slot. Input order and duplicates do not affect the result.
     pub fn formation(
         &self,
@@ -142,9 +142,9 @@ impl World {
         if self.subcells()
             && shape == Formation::Compact
             && !members.is_empty()
-            && members.iter().all(|u| u.kind == crate::UnitKind::SysTech)
+            && members.iter().all(|u| u.kind.small())
         {
-            // Reserve capacity for unselected friendly technicians. A full-size
+            // Reserve capacity for unselected friendly infantry. A full-size
             // unit or an opponent always excludes the entire cell.
             let mut used = vec![0u8; grid.area()];
             for c in self.contacts(player).filter(|c| !c.airborne) {
@@ -152,7 +152,7 @@ impl World {
                     continue;
                 }
                 let count = &mut used[c.at.index(grid)];
-                if c.owner == player && c.kind == crate::UnitKind::SysTech {
+                if c.owner == player && c.kind.small() {
                     *count += 1;
                 } else {
                     *count = 4;

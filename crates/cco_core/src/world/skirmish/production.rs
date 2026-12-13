@@ -131,7 +131,7 @@ impl BattleTick<'_> {
             }
             ProductionKind::Mobile(kind) => {
                 let reserved = battle.reserved();
-                let Some(at) = battle.exits(p).into_iter().find(|t| {
+                let Some(at) = battle.production_exits(p, item).into_iter().find(|t| {
                     !reserved.contains(t)
                         && self.field.map.passable(*t)
                         && !self.units.iter().any(|u| u.occupies(*t))
