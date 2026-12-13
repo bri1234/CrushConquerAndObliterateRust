@@ -80,7 +80,7 @@ pub fn input(
     for unit in game.replay.world().contacts(me).filter(|u| u.owner == me) {
         let Some((_, visual)) = models
             .iter()
-            .find(|(a, _)| matches!(a,Actor::Scout(id) if *id==unit.id))
+            .find(|(a, _)| matches!(a,Actor::Mobile(id) if *id==unit.id))
         else {
             continue;
         };

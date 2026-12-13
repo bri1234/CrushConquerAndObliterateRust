@@ -1,4 +1,4 @@
-# Build a portable Windows candidate from locked dependencies and six reviewed exports.
+# Build a portable Windows candidate from locked dependencies and the reviewed model manifest.
 # Requires PowerShell 7 and the stable x86-64 MSVC Rust toolchain.
 [CmdletBinding()]
 param([string]$Destination)
@@ -23,7 +23,7 @@ try {
     foreach ($exe in 'cco_game.exe','cco_headless.exe') {
         Copy-Item -LiteralPath (Join-Path $bin $exe) -Destination $bundle
     }
-    foreach ($folder in 'docs','fixtures','assets/series9') {
+    foreach ($folder in 'docs','fixtures','assets') {
         New-Item -ItemType Directory -Path (Join-Path $bundle $folder) | Out-Null
     }
     foreach ($file in 'README.md','LICENSE','RUST_IMPLEMENTATION_PLAN.md','crates/cco_game/assets.sha256','scripts/verify-release.ps1') {
@@ -33,11 +33,13 @@ try {
     Copy-Item -Path docs/*.md,docs/*.png,docs/FONT-LICENSE.txt -Destination (Join-Path $bundle 'docs')
     Copy-Item -Path fixtures/*.json -Destination (Join-Path $bundle 'fixtures')
     foreach ($line in Get-Content crates/cco_game/assets.sha256) {
-        if ($line -cnotmatch '^([a-f0-9]{64}) (series9/[a-z_]+\.glb) (Series9/\S+)$') {throw "Invalid manifest entry $line"}
+        if ($line -cnotmatch '^([a-f0-9]{64}) ([a-z0-9_]+/[a-z0-9_]+\.glb) ([A-Za-z0-9_]+/\S+)$') {throw "Invalid manifest entry $line"}
         $hash,$file = $Matches[1],$Matches[2]
         $source = Join-Path 'crates/cco_game/assets' $file
         if ((Get-FileHash -LiteralPath $source).Hash -ne $hash) {throw "Unreviewed asset $file"}
-        Copy-Item -LiteralPath $source -Destination (Join-Path $bundle "assets/$file")
+        $target = Join-Path $bundle "assets/$file"
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+        Copy-Item -LiteralPath $source -Destination $target
     }
 
     # Include build dependencies as well as runtime dependencies. Index packages

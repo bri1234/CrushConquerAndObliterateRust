@@ -11,9 +11,19 @@ struct Pair {
 
 impl Pair {
     fn new(map: Map) -> Self {
-        let (host, blue) =
-            Session::open(Role::Host, "127.0.0.1:0".parse().unwrap(), Map::basin(), 9).unwrap();
-        let (guest, red) = Session::open(Role::Guest, host.address(), map, 9).unwrap();
+        Self::matchup(map, MIRROR, MIRROR)
+    }
+
+    fn matchup(map: Map, a: [Faction; 2], b: [Faction; 2]) -> Self {
+        let (host, blue) = Session::open_matchup(
+            Role::Host,
+            "127.0.0.1:0".parse().unwrap(),
+            Map::basin(),
+            9,
+            a,
+        )
+        .unwrap();
+        let (guest, red) = Session::open_matchup(Role::Guest, host.address(), map, 9, b).unwrap();
         Self {
             host,
             blue,
@@ -86,6 +96,14 @@ fn incompatible_content_never_starts() {
     map.edit(Tile(7, 3), Brush::Paint(Terrain::Water)).unwrap();
     for (mut p, problem) in [
         (Pair::new(map), "map"),
+        (
+            Pair::matchup(
+                Map::basin(),
+                [Faction::Series9, Faction::Relay],
+                [Faction::Relay, Faction::Series9],
+            ),
+            "factions",
+        ),
         (Pair::new(Map::basin()), "protocol"),
         (Pair::new(Map::basin()), "ruleset"),
         (Pair::new(Map::basin()), "recording format"),
@@ -244,4 +262,31 @@ fn fragmented_hello_and_oversized_length_are_bounded() {
         host.report.error.as_deref(),
         Some("protocol error: invalid message length")
     );
+}
+
+#[test]
+fn every_pair_completes_with_matching_replay_and_no_rejected_orders() {
+    for blue in Faction::ALL {
+        for red in Faction::ALL {
+            let pair = [blue, red];
+            let mut p = Pair::matchup(Map::basin(), pair, pair);
+            p.host.ready();
+            p.guest.ready();
+            while !p.blue.finished() {
+                p.advance();
+                for (session, game) in [(&mut p.host, &p.blue), (&mut p.guest, &p.red)] {
+                    if let Some(intent) = check::demo_order(game, session.player()) {
+                        assert!(session.queue(&[intent]));
+                    }
+                }
+            }
+            p.until(|p| p.host.report.complete && p.guest.report.complete);
+            assert_eq!(p.host.report.rejected, 0);
+            assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
+            let mut replay = Replay::parse(&p.blue.completed_recording().unwrap()).unwrap();
+            while replay.step().is_some() {}
+            assert_eq!(replay.state_hash(), p.blue.state_hash());
+            assert!(replay.world().skirmish().unwrap().result.is_some());
+        }
+    }
 }

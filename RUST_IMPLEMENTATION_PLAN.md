@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M7 is implemented and verified locally. Independent clean Windows acceptance remains open. See [release evidence](docs/verification.md), [performance](docs/performance.md) and [multiplayer](docs/multiplayer.md).
+**Status** — M8 supports Series 9 and the synthetic Relay test faction. The Survivors and Mutants content sets are still pending. See the [faction guide](docs/factions.md). Independent clean Windows acceptance for M7 remains open. See [release evidence](docs/verification.md) and [performance](docs/performance.md).
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -199,6 +199,12 @@ redistribution and third-party notice review remain separate publication gates.
 
 **Exit criteria** — Each available faction can complete a match against every
 other available faction. No renderer changes are required for ordinary new models.
+
+**Verification** — All four ordered Series 9 and Relay matchups complete
+through the AI and TCP drivers with repeatable playback. Relay uses a
+separate test roster with six other Series 9 GLBs. Neither missing faction
+is represented as finished. Their models, technology and rules still need
+to be integrated and tested when available.
 
 ## Engineering and documentation standards
 

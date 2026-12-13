@@ -1,10 +1,21 @@
 # CrushConquerAndObliterate Rust
 
-Playable Series 9 mirror skirmish. Start with the [Basin guide](docs/skirmish.md). See the [roadmap](RUST_IMPLEMENTATION_PLAN.md),
+Playable Series 9 skirmish with a synthetic second faction for testing. Start with the [Basin guide](docs/skirmish.md). See the [roadmap](RUST_IMPLEMENTATION_PLAN.md),
 [migration baseline](docs/baseline.md), [simulation contract](docs/simulation.md)
 and [map format and navigation rules](docs/navigation.md).
 
 ![Blue base with converter, tanker and factory](docs/basin.png)
+
+## Faction selection
+
+Use **F** for blue and **G** for red in setup. Series 9 builds 1 then 2.
+Relay (test) builds 2 then 1. See the [faction guide](docs/factions.md)
+for production rules, the model catalog and LAN setup.
+
+~~~powershell
+cargo run --locked -- --factions relay series9
+cargo run --locked -- fixtures/relay.json
+~~~
 
 ## Portable Windows build
 
@@ -65,8 +76,9 @@ river with Q and protect your headquarters against the red waves.
 
 | Input | Action |
 | --- | --- |
-| 1 / 2 | Build converter / factory on the fixed pads |
-| 3 / 4 | Produce scout / striker |
+| F / G | Cycle blue / red faction in setup |
+| 1 / 2 | Build the income / production site on the fixed pads |
+| 3 / 4 | Produce the light / heavy unit |
 | X | Cancel the newest order with a full refund |
 | Q | Order all combat units toward the enemy HQ |
 | Space | Pause or resume offline |

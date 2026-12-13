@@ -1,6 +1,6 @@
 //! Reproducible matches, paired tournaments and finite parameter search.
 use crate::{BOTS, Bot, Commander, Decision, Profile};
-use cco_core::{Difficulty, Map, Outcome, Replay};
+use cco_core::{Difficulty, Faction, MIRROR, Map, Outcome, Replay};
 use serde::Serialize;
 
 /// End state and controller configuration for one match.
@@ -8,6 +8,7 @@ use serde::Serialize;
 pub struct ResultRow {
     pub seed: u64,
     pub bots: [Bot; 2],
+    pub factions: [Faction; 2],
     pub skill: Difficulty,
     pub outcome: Outcome,
     pub ticks: u32,
@@ -32,10 +33,24 @@ pub fn play(
     skill: Difficulty,
     trace: bool,
 ) -> Result<MatchLog, &'static str> {
-    let mut game = Replay::duel(map.clone(), seed, [skill; 2]).map_err(|_| "invalid duel map")?;
+    matchup(map, seed, profiles, skill, trace, MIRROR)
+}
+
+/// Play any ordered faction pairing. Player color and strategy remain independent.
+pub fn matchup(
+    map: &Map,
+    seed: u64,
+    profiles: [Profile; 2],
+    skill: Difficulty,
+    trace: bool,
+    factions: [Faction; 2],
+) -> Result<MatchLog, &'static str> {
+    let mut game = Replay::duel(map.clone(), seed, [skill; 2])
+        .and_then(|g| g.with_factions(factions))
+        .map_err(|_| "invalid duel map")?;
     let mut brains = [
-        Commander::new(map, seed, 0, profiles[0])?,
-        Commander::new(map, seed, 1, profiles[1])?,
+        Commander::for_factions(map, seed, 0, profiles[0], factions)?,
+        Commander::for_factions(map, seed, 1, profiles[1], factions)?,
     ];
     let mut decisions = vec![];
     while !game.finished() {
@@ -57,6 +72,7 @@ pub fn play(
     let battle = game.world().skirmish().unwrap();
     let result = ResultRow {
         seed,
+        factions,
         bots: profiles.map(|p| p.bot),
         skill,
         outcome: battle.result.ok_or("no outcome")?,

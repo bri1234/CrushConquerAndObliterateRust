@@ -1,14 +1,14 @@
 //! Versioned, ordered input and portable checkpoints.
-use crate::{Command, Event, Scenario, World};
+use crate::{Command, Event, Faction, MIRROR, Scenario, World};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Version two binds network recordings and checkpoints to the simulation rules.
-pub const REPLAY_VERSION: u8 = 2;
+/// Version three binds each seat to an explicit faction.
+pub const REPLAY_VERSION: u8 = 3;
 /// Current network checkpoint schema.
-pub const SNAPSHOT_VERSION: u8 = 2;
+pub const SNAPSHOT_VERSION: u8 = 3;
 /// Increment for incompatible simulation changes, even when JSON is unchanged.
-pub const RULESET_VERSION: u32 = 1;
+pub const RULESET_VERSION: u32 = 2;
 
 /// Invalid external data is reported before advancing a match.
 #[derive(Debug, thiserror::Error)]
@@ -39,6 +39,8 @@ struct Input {
     map: Option<crate::Map>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     levels: Option<[crate::Difficulty; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    factions: Option<[Faction; 2]>,
 }
 
 /// A complete tick boundary bound to a specific replay.
@@ -65,16 +67,16 @@ fn digest(value: &impl Serialize) -> [u8; 32] {
 }
 
 impl Replay {
-    /// Read legacy Rust v1 or ruleset-bound v2 input. Reject duplicate keys regardless of arrival order.
+    /// Read v1 through v3 recordings. Reject duplicate keys regardless of arrival order.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         let mut input: Input = serde_json::from_slice(bytes)?;
         if !matches!(
-            (input.version, input.ruleset),
-            (1, None) | (REPLAY_VERSION, Some(RULESET_VERSION))
+            (input.version, input.ruleset, input.factions),
+            (1, None, None) | (2, Some(1), None) | (REPLAY_VERSION, Some(RULESET_VERSION), Some(_))
         ) {
             return Err(Error::Schedule("unsupported version"));
         }
-        if input.ruleset.is_some()
+        if input.version == 2
             && (input.scenario != Scenario::Duel
                 || input.levels != Some([crate::Difficulty::Normal; 2]))
         {
@@ -126,6 +128,12 @@ impl Replay {
         } else if input.map.is_some() {
             return Err(Error::Schedule("unexpected map"));
         }
+        if let Some(pair) = input.factions {
+            if !matches!(input.scenario, Scenario::Duel | Scenario::Skirmish) {
+                return Err(Error::Schedule("factions require a skirmish or duel"));
+            }
+            world.set_factions(pair);
+        }
         Ok(Self { world, input })
     }
 
@@ -137,6 +145,7 @@ impl Replay {
         let input = Input {
             version: 1,
             ruleset: None,
+            factions: None,
             seed,
             scenario: Scenario::Navigation,
             ticks: 1_000_000,
@@ -158,6 +167,7 @@ impl Replay {
             input: Input {
                 version: 1,
                 ruleset: None,
+                factions: None,
                 seed,
                 scenario: Scenario::Duel,
                 ticks: 1800,
@@ -171,9 +181,36 @@ impl Replay {
     /// Initialize two human seats with equal production rules and explicit format versions.
     pub fn multiplayer(map: crate::Map, seed: u64) -> Result<Self, Error> {
         let mut game = Self::duel(map, seed, [crate::Difficulty::Normal; 2])?;
-        game.input.version = REPLAY_VERSION;
-        game.input.ruleset = Some(RULESET_VERSION);
+        // Preserve the original Series 9 network format and all existing hashes.
+        game.input.version = 2;
+        game.input.ruleset = Some(1);
         Ok(game)
+    }
+
+    /// Bind a fresh scenario to its blue and red factions before any orders.
+    pub fn with_factions(mut self, pair: [Faction; 2]) -> Result<Self, Error> {
+        if self.world.tick != 0
+            || !self.input.commands.is_empty()
+            || self.world.skirmish().is_none()
+        {
+            return Err(Error::Schedule("factions require a fresh battle"));
+        }
+        if pair != MIRROR || self.input.factions.is_some() {
+            self.input.version = REPLAY_VERSION;
+            self.input.ruleset = Some(RULESET_VERSION);
+            self.input.factions = Some(pair);
+            self.world.set_factions(pair);
+        }
+        Ok(self)
+    }
+
+    /// Exact format negotiated by this session, including legacy defaults.
+    pub fn versions(&self) -> (u8, u8, Option<u32>) {
+        (
+            self.input.version,
+            self.snapshot_version(),
+            self.input.ruleset,
+        )
     }
 
     /// Submit an external command without enabling red orders in scripted matches.
@@ -185,30 +222,13 @@ impl Replay {
 
     /// Start a manual session from the recording's initial battlefield.
     pub fn into_live(mut self) -> Self {
-        if let Some(levels) = self.input.levels {
-            if self.input.ruleset.is_some() {
-                return Self::multiplayer(self.input.map.unwrap(), self.input.seed)
-                    .expect("validated network match");
-            }
-            return Self::duel(self.input.map.unwrap(), self.input.seed, levels)
-                .expect("previously validated duel");
-        }
         self.input.commands.clear();
-        self.input.ticks = if self.input.scenario == Scenario::Skirmish {
+        self.input.ticks = if self.world.skirmish().is_some() {
             1800
         } else {
             1_000_000
         };
-        self.world = World::initial(self.input.scenario, self.input.seed);
-        if self.input.scenario == Scenario::Navigation {
-            self.world.populate(
-                self.input
-                    .map
-                    .clone()
-                    .unwrap_or_else(|| crate::Map::generate(self.input.seed)),
-            );
-        }
-        self
+        Self::parse(&self.recording()).expect("validated starting state")
     }
 
     /// Save only completed ticks so playback ends at the recorded boundary.
@@ -318,10 +338,9 @@ impl Replay {
 
     /// Keep Rust v1 checkpoints readable with their original checksum.
     fn snapshot_version(&self) -> u8 {
-        if self.input.ruleset.is_some() {
-            SNAPSHOT_VERSION
-        } else {
-            1
+        match self.input.version {
+            REPLAY_VERSION => SNAPSHOT_VERSION,
+            version => version,
         }
     }
 

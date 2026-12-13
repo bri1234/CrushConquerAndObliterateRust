@@ -29,8 +29,9 @@ impl Online {
         role: Role,
         address: SocketAddr,
         map: Map,
+        factions: [cco_core::Faction; 2],
     ) -> Result<(Self, Replay), cco_network::Failure> {
-        let (mut session, replay) = Session::open(role, address, map, 9)?;
+        let (mut session, replay) = Session::open_matchup(role, address, map, 9, factions)?;
         let smoke =
             address.ip().is_loopback() && std::env::var("CCO_SMOKE").as_deref() == Ok("network");
         if smoke {
@@ -50,7 +51,7 @@ impl Online {
     pub fn step(&mut self, game: &mut Replay) -> Option<Vec<Event>> {
         let events = self.session.step(game)?;
         if self.smoke
-            && let Some(order) = check::demonstration(self.session.player(), game.world().tick())
+            && let Some(order) = check::demo_order(game, self.session.player())
         {
             assert!(self.session.queue(&[order]));
         }

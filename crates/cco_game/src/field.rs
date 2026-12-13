@@ -313,9 +313,9 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8) {
                 (cco_core::Product::Converter, side.converter),
                 (cco_core::Product::Factory, side.factory),
             ] {
-                let t = product.pad(p).unwrap();
+                let (t, size) = side.faction.foundation(product, p).unwrap();
                 if built && w.fog(me, t) == Fog::Visible {
-                    dot(t, 3, color);
+                    dot(t, usize::from(size) + 1, color);
                 }
             }
             if let Some(t) = side.tanker(p)

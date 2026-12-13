@@ -63,7 +63,6 @@ mod tests {
     #[test]
     fn exports_match_release_manifest() {
         verify(&Path::new(env!("CARGO_MANIFEST_DIR")).join("assets")).unwrap();
-        assert_eq!(MANIFEST.lines().count(), 6);
     }
     #[test]
     fn missing_exports_are_reported() {

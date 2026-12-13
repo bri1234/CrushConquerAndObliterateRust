@@ -1,7 +1,7 @@
 //! Portable acceptance run. Exercise the live command panel, then verify its recording.
 use crate::{Match, Phase, command};
 use bevy::prelude::*;
-use cco_core::Outcome;
+use cco_core::{Outcome, Product};
 use std::{fs, io::Write};
 
 /// Install only for the explicit release check. Normal matches keep real time.
@@ -22,10 +22,21 @@ fn play(game: Res<Match>, mut keys: ResMut<ButtonInput<KeyCode>>) {
     let key = if game.phase == Phase::Setup {
         KeyCode::Enter
     } else {
+        let side = &game.replay.world().skirmish().unwrap().sides[0];
+        let [first, second] = side.faction.rules().opening;
+        let shortcut = |item| {
+            if item == Product::Factory {
+                KeyCode::Digit2
+            } else {
+                KeyCode::Digit1
+            }
+        };
         match game.replay.world().tick() {
-            1 => KeyCode::Digit1,
-            17 => KeyCode::Digit2,
-            38 | 56 | 95 | 136 | 164 | 191 => KeyCode::Digit4,
+            1 => shortcut(first),
+            t if t == 2 + u32::from(side.duration(first)) => shortcut(second),
+            38 | 56 | 95 | 136 | 164 | 191 if side.blocked(Product::Striker).is_none() => {
+                KeyCode::Digit4
+            }
             121 => KeyCode::KeyQ,
             _ => return,
         }

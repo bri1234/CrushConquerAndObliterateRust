@@ -4,7 +4,7 @@ use cco_ai::{BOTS, LEVELS, Profile, league};
 use cco_core::{Map, Replay};
 use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
 
-const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --map FILE | --inspect RECORDING [TICK] | --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
+const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
 
 /// Load a profile from a bot name or an explicitly provided trained JSON file.
 fn profile(arg: &str) -> Result<Profile, Box<dyn Error>> {
@@ -31,6 +31,21 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
         .iter()
         .map(|s| s.to_str().ok_or("expected Unicode arguments"))
         .collect::<Result<_, _>>()?;
+    let (factions, mode, args) = if mode == "--factions" {
+        let [blue, red, "--duel", rest @ ..] = args.as_slice() else {
+            return Err(USAGE.into());
+        };
+        (
+            [
+                cco_core::Faction::parse(blue)?,
+                cco_core::Faction::parse(red)?,
+            ],
+            Some("--duel"),
+            rest,
+        )
+    } else {
+        (cco_core::MIRROR, mode.to_str(), args.as_slice())
+    };
     let map = |i: usize| -> Result<Map, Box<dyn Error>> {
         match args.get(i) {
             Some(path) => Ok(Map::parse(&read(Path::new(path))?)?),
@@ -43,7 +58,7 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
             .find(|s| format!("{s:?}").eq_ignore_ascii_case(name))
             .ok_or("expected minimal, low, normal, high or extreme")
     };
-    match mode.to_str() {
+    match mode {
         Some("--benchmark") if args.is_empty() => super::benchmark::run()?,
         Some("--net-check") if (1..=2).contains(&args.len()) => {
             let millis = args.get(1).map(|s| s.parse()).transpose()?.unwrap_or(5u64);
@@ -83,7 +98,8 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
                 println!("result={:?}", b.result);
                 for (p, s) in b.sides.iter().enumerate() {
                     println!(
-                        "player={p} hq={} credits={} delivered={} queue={:?} contacts={:?}",
+                        "player={p} faction={:?} hq={} credits={} delivered={} queue={:?} contacts={:?}",
+                        s.faction,
                         s.hq,
                         s.credits,
                         s.delivered,
@@ -95,7 +111,14 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
         }
         Some("--duel") if (5..=6).contains(&args.len()) => {
             let profiles = [profile(args[0])?, profile(args[1])?];
-            let log = league::play(&map(5)?, args[2].parse()?, profiles, skill(args[3])?, true)?;
+            let log = league::matchup(
+                &map(5)?,
+                args[2].parse()?,
+                profiles,
+                skill(args[3])?,
+                true,
+                factions,
+            )?;
             let dir = output(args[4])?;
             fs::write(dir.join("match.json"), log.commands)?;
             fs::write(

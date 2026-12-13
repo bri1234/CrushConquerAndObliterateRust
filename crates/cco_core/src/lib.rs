@@ -1,4 +1,6 @@
 //! Deterministic simulation with no renderer, wall clock or platform input.
+mod faction;
+pub use faction::{Blueprint, Faction, MIRROR, Rules};
 mod map;
 pub use map::{Base, Brush, Map, SIDE, Spawn, Terrain};
 pub use world::navigation::{Contact, Fog};

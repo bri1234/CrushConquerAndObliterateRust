@@ -1,11 +1,12 @@
 //! Skirmish setup, command palette, pause and post-match report.
 use crate::{Match, controls::Controls};
 use bevy::prelude::*;
-use cco_core::{Action, Outcome, Product, Replay};
+use cco_core::{Action, Faction, Outcome, Product, Replay};
 
-/// Opponent selection is local. Only issued commands and production settings are recorded.
+/// Opponent selection is local. Record the faction pairing, production settings and issued commands.
 #[derive(Default)]
 pub struct Opponent {
+    pub factions: [Faction; 2],
     pub custom: Option<cco_core::Map>,
     pub strategy: Option<cco_ai::Bot>,
     pub level: cco_core::Difficulty,
@@ -28,10 +29,12 @@ impl Opponent {
 
     /// Initialize an external controller on the selected arena.
     fn start(&mut self) -> Replay {
-        if let Some(bot) = self.strategy {
+        let replay = if let Some(bot) = self.strategy {
             let map = self.custom.clone().unwrap_or_else(cco_core::Map::basin);
-            self.brain =
-                Some(cco_ai::Commander::new(&map, 9, 1, bot.into()).expect("validated setup"));
+            self.brain = Some(
+                cco_ai::Commander::for_factions(&map, 9, 1, bot.into(), self.factions)
+                    .expect("validated setup"),
+            );
             Replay::duel(map, 9, [cco_core::Difficulty::Normal, self.level])
                 .expect("validated setup")
         } else {
@@ -39,7 +42,8 @@ impl Opponent {
             Replay::parse(include_bytes!("../../../fixtures/basin.json"))
                 .unwrap()
                 .into_live()
-        }
+        };
+        replay.with_factions(self.factions).expect("fresh match")
     }
 }
 
@@ -87,6 +91,7 @@ pub fn over_panel(cursor: Vec2, width: f32) -> bool {
 /// Button identities are independent of their localized presentation.
 #[derive(Clone, Copy)]
 enum Intent {
+    CycleFaction(usize),
     Ready,
     Start,
     Bot,
@@ -136,6 +141,12 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
     let b = w.skirmish().unwrap();
     let me = game.player();
     let us = &b.sides[me as usize];
+    let [first, second] = us
+        .faction
+        .rules()
+        .opening
+        .map(|item| us.faction.product(item).name);
+    let [blue_name, red_name] = b.sides.each_ref().map(|side| side.faction.rules().name);
     let team = if me == 0 { "BLUE" } else { "RED" };
     let cyan = Color::srgb(0.28, 0.9, 0.98);
     let muted = Color::srgb(0.69, 0.78, 0.83);
@@ -156,7 +167,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
         let session = &link.session;
         let mut lobby = vec![
             Item::label(
-                format!("SERIES 9    /    NETWORK    /    {team}"),
+                format!("{blue_name} vs {red_name}    /    {team}"),
                 14.,
                 38.,
                 cyan,
@@ -187,7 +198,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             _ => "Waiting for opponent to confirm",
         };
         lobby.push(Item::label(status, 21., 50., gold));
-        lobby.push(Item::label("Build a converter, then a factory. Train robots\nand destroy the enemy headquarters.\nThe match begins when both players are ready.",14.,78.,muted));
+        lobby.push(Item::label(format!("Build {first}, then {second}. Train units and\ndestroy the enemy headquarters.\nThe match begins when both players are ready."),14.,78.,muted));
         lobby.push(if session.local_ready() {
             Item::label("You are ready", 15., 34., cyan)
         } else {
@@ -198,7 +209,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
     }
     match game.phase {
         Phase::Setup => vec![
-            Item::label("SERIES 9    /    MIRROR MATCH", 14., 38., cyan),
+            Item::label("SKIRMISH    /    FACTION SETUP", 14., 38., cyan),
             Item::label("The Basin", 32., 58., Color::WHITE),
             Item::label(
                 "Destroy the red headquarters. Defend yours.",
@@ -207,10 +218,24 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 gold,
             ),
             Item::label(
-                "Build a converter, then a factory. Train robots\nand send them across the river. Both sides start\nwith 240 credits and one scout.",
+                format!(
+                    "Build {first}, then {second}.\nYou start with {} credits and one {}.",
+                    us.credits,
+                    us.faction.product(Product::Scout).name
+                ),
                 14.,
-                78.,
+                52.,
                 muted,
+            ),
+            Item::button(
+                format!("[F]       Blue        {blue_name}"),
+                KeyCode::KeyF,
+                Intent::CycleFaction(0),
+            ),
+            Item::button(
+                format!("[G]       Red         {red_name}"),
+                KeyCode::KeyG,
+                Intent::CycleFaction(1),
             ),
             Item::button(
                 format!(
@@ -258,7 +283,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             };
             vec![
                 Item::label(
-                    format!("{team}    /    FINAL TICK {}", w.tick()),
+                    format!("{blue_name} vs {red_name}    /    TICK {}", w.tick()),
                     14.,
                     42.,
                     cyan,
@@ -295,7 +320,12 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
         }
         Phase::Running => {
             let mut list = vec![
-                Item::label(format!("{team}   /   HQ  {} / 150", us.hq), 14., 30., cyan),
+                Item::label(
+                    format!("{team} / {} / HQ {}", us.faction.rules().name, us.hq),
+                    12.,
+                    30.,
+                    cyan,
+                ),
                 Item::label(format!("{} credits", us.credits), 23., 38., gold),
                 Item::label(
                     format!("Oil +{}    Cargo {}", us.delivered, us.cargo),
@@ -305,21 +335,20 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 ),
             ];
             if !game.playback {
-                for (i, (key, name, item)) in [
-                    (KeyCode::Digit1, "Converter", Product::Converter),
-                    (KeyCode::Digit2, "Factory", Product::Factory),
-                    (KeyCode::Digit3, "Scout", Product::Scout),
-                    (KeyCode::Digit4, "Striker", Product::Striker),
+                for (i, (key, item)) in [
+                    (KeyCode::Digit1, Product::Converter),
+                    (KeyCode::Digit2, Product::Factory),
+                    (KeyCode::Digit3, Product::Scout),
+                    (KeyCode::Digit4, Product::Striker),
                 ]
                 .into_iter()
                 .enumerate()
                 {
-                    let state = if (item == Product::Converter && us.converter)
-                        || (item == Product::Factory && us.factory)
-                    {
+                    let name = us.faction.product(item).name;
+                    let state = if us.built(item) {
                         "Built".to_owned()
                     } else {
-                        item.cost().to_string()
+                        us.price(item).to_string()
                     };
                     let mut row = Item::button(
                         format!("[{}] {:<11} {:>5}", i + 1, name, state),
@@ -349,9 +378,9 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                     || "Queue empty".into(),
                     |j| {
                         format!(
-                            "{}x {:?}  {:.1}s",
+                            "{}x {}  {:.1}s",
                             us.queue.len(),
-                            j.product,
+                            us.faction.product(j.product).name,
                             j.remaining as f32 / 5.
                         )
                     },
@@ -370,7 +399,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 match controls.selected.as_slice() {
                     [id] => format!(
                         "{}  {} HP",
-                        if b.striker(*id) { "Striker" } else { "Scout" },
+                        us.faction.product(b.unit_product(*id)).name,
                         hp
                     ),
                     ids => format!("{} selected   {} HP", ids.len(), hp),
@@ -481,6 +510,12 @@ pub fn panel(
                 link.session.ready();
             }
         }
+        Some(Intent::CycleFaction(seat)) => {
+            let current = game.opponent.factions[seat];
+            let index = Faction::ALL.iter().position(|f| *f == current).unwrap();
+            game.opponent.factions[seat] = Faction::ALL[(index + 1) % Faction::ALL.len()];
+            game.replay = game.opponent.start();
+        }
         Some(Intent::Bot) => game.opponent.cycle(),
         Some(Intent::Level) => {
             if game.opponent.strategy.is_none() {
@@ -501,7 +536,8 @@ pub fn panel(
                 1.
             });
             game.phase = Phase::Running;
-            game.feedback = "Build a converter".into();
+            let faction = game.opponent.factions[0];
+            game.feedback = format!("Build {}", faction.product(faction.rules().opening[0]).name);
         }
         Some(Intent::Sound) => game.muted = !game.muted,
         Some(Intent::Pause) => {
@@ -644,6 +680,42 @@ mod tests {
             assert_eq!(blue.credits, 240);
             assert_eq!(red.credits, 240 - Product::Converter.cost());
         }
+    }
+
+    #[test]
+    fn faction_shortcuts_change_the_opening_and_survive_recording() {
+        let mut app = client(
+            Replay::parse(include_bytes!("../../../fixtures/basin.json"))
+                .unwrap()
+                .into_live(),
+            None,
+        );
+        press(&mut app, KeyCode::KeyF);
+        press(&mut app, KeyCode::KeyG);
+        let game = app.world().resource::<Match>();
+        assert_eq!(game.opponent.factions, [Faction::Relay; 2]);
+        assert_eq!(game.replay.world().health(1), Some(12));
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Digit2);
+        for _ in 0..18 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        press(&mut app, KeyCode::Digit1);
+        for _ in 0..70 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        let game = app.world().resource::<Match>();
+        let battle = game.replay.world().skirmish().unwrap();
+        assert!(
+            battle
+                .sides
+                .iter()
+                .all(|side| side.converter && side.factory)
+        );
+        assert_eq!(battle.sides[0].delivered, 64);
+        let mut replay = Replay::parse(&game.replay.completed_recording().unwrap()).unwrap();
+        while replay.step().is_some() {}
+        assert_eq!(replay.state_hash(), game.replay.state_hash());
     }
 
     #[test]

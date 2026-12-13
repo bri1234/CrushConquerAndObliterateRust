@@ -21,7 +21,8 @@ Both copies must describe the same map, including the order of its spawns.
 The clients check both starting positions and required services locally.
 Maps and assets are never downloaded from the other player.
 
-The host commands blue and the guest commands red. Press **Enter** or click
+For a mixed match, prefix both commands with the same
+[`--factions BLUE RED` selection](factions.md). The host commands blue and the guest commands red. Press **Enter** or click
 **Ready** in each window. Both players start with normal production speed
 and seed 9. Use the [skirmish controls](skirmish.md) for movement and
 production. Q targets the opposing headquarters. M toggles local audio.
@@ -57,7 +58,7 @@ cargo run --release --locked -p cco_headless -- fixtures/network.json --resume t
 
 The Rust transport uses TCP with a four-byte big-endian size followed by
 1 to 16,384 bytes of JSON. A partial read or write can span multiple renders.
-The two clients compare protocol 1, replay and snapshot versions, ruleset 1,
+The two clients compare protocol 1, replay and snapshot versions, faction pair, ruleset,
 SHA-256 of the reserialized map, seed, five ticks per second and the initial
 state hash. Both peers must exchange ready messages after these checks.
 
@@ -80,11 +81,13 @@ the session at that boundary and sets `first_divergence`.
 ## Compatibility
 
 The [simulation contract](simulation.md) still applies to Rust v1 recordings
-and checkpoints. Network games use v2 for both formats with a required
+and checkpoints. Series 9 mirror network games use v2 and ruleset 1 for both formats with a required
 `ruleset` field, a duel map and two normal difficulty settings. Checkpoints
 are tied to the full input digest. Restoration checks the schema, ruleset,
 checksum and reconstructed state at the saved tick. Future incompatible rule
 changes require a new ruleset number even if the JSON layout stays the same.
+
+Matches with Relay require v3 and ruleset 2. Both peers validate the same ordered pair before starting.
 
 The C# reference compares periodic hashes in `LockstepMatchController`.
 The Rust implementation compares every tick to locate the first mismatch.

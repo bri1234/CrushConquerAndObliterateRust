@@ -1,6 +1,6 @@
-//! Basin mirror match. All timings are logical ticks, all costs are credits.
+//! Basin faction matches. All timings are logical ticks, all costs are credits.
 use super::{Event, Unit, World};
-use crate::Tile;
+use crate::{Faction, Tile};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -40,23 +40,13 @@ pub enum Product {
 }
 
 impl Product {
-    /// Credits paid on acceptance, refundable until completion.
+    /// Unmodified Series 9 price for legacy callers.
     pub fn cost(self) -> u16 {
-        match self {
-            Self::Converter => 80,
-            Self::Factory => 100,
-            Self::Scout => 30,
-            Self::Striker => 60,
-        }
+        Faction::Series9.product(self).price
     }
-    /// Occupied production time at five ticks per second.
+    /// Unmodified Series 9 build time for legacy callers.
     pub fn ticks(self) -> u16 {
-        match self {
-            Self::Converter => 15,
-            Self::Factory => 20,
-            Self::Scout => 8,
-            Self::Striker => 15,
-        }
+        Faction::Series9.product(self).ticks
     }
     /// Northwest corner of the designated 2 by 2 construction pad.
     pub fn pad(self, p: u8) -> Option<Tile> {
@@ -96,6 +86,8 @@ pub struct Job {
 /// Logistics and production state for one commander.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Side {
+    #[serde(default, skip_serializing_if = "Faction::is_default")]
+    pub faction: Faction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skill: Option<Difficulty>,
     pub credits: u16,
@@ -112,8 +104,9 @@ pub struct Side {
 impl Default for Side {
     fn default() -> Self {
         Self {
+            faction: Faction::default(),
             skill: None,
-            credits: 240,
+            credits: Faction::default().rules().credits,
             stock: 2400,
             delivered: 0,
             hq: 150,
@@ -129,11 +122,13 @@ impl Default for Side {
 impl Side {
     /// A purchase and its cancellation must use exactly the same price.
     pub fn price(&self, item: Product) -> u16 {
-        (item.cost() * self.skill.unwrap_or_default().settings().1).div_ceil(100)
+        (self.faction.product(item).price * self.skill.unwrap_or_default().settings().1)
+            .div_ceil(100)
     }
     /// Round production up to a whole logical tick.
     pub fn duration(&self, item: Product) -> u16 {
-        (item.ticks() * self.skill.unwrap_or_default().settings().2).div_ceil(100)
+        (self.faction.product(item).ticks * self.skill.unwrap_or_default().settings().2)
+            .div_ceil(100)
     }
 
     /// Tanker travels in an exclusive service lane and dwells at each end.
@@ -154,7 +149,7 @@ impl Side {
         }
         self.phase = (self.phase + 1) % 20;
         if self.phase == 12 {
-            self.cargo = self.stock.min(40);
+            self.cargo = self.stock.min(self.faction.rules().shipment);
             self.stock -= self.cargo;
             events.push(Event::Loaded(p));
         } else if self.phase == 0 {
@@ -165,22 +160,44 @@ impl Side {
         }
     }
 
+    /// Completed structures alone satisfy a dependency.
+    pub fn built(&self, item: Product) -> bool {
+        match item {
+            Product::Converter => self.converter,
+            Product::Factory => self.factory,
+            _ => false,
+        }
+    }
+
+    /// The script and all four planners use the same legal opening.
+    pub fn next_site(&self) -> Option<Product> {
+        self.faction
+            .rules()
+            .opening
+            .into_iter()
+            .find(|&item| !self.built(item))
+    }
+
     /// Explain disabled build options, including dependencies and duplicates.
     pub fn blocked(&self, item: Product) -> Option<&'static str> {
-        let pending = self.queue.iter().any(|j| j.product == item);
-        match item {
-            Product::Converter if self.converter || pending => Some("Converter already ordered"),
-            Product::Factory if !self.converter => Some("Complete a converter first"),
-            Product::Factory if self.factory || pending => Some("Factory already ordered"),
-            Product::Striker | Product::Scout if !self.factory => Some("Complete a factory first"),
-            _ if self.queue.len() >= 6 => Some("Production queue full"),
-            _ if self.credits < self.price(item) => Some("Insufficient credits"),
-            _ => None,
+        let spec = self.faction.product(item);
+        if spec.size > 0 && (self.built(item) || self.queue.iter().any(|j| j.product == item)) {
+            return Some("Site already ordered");
         }
+        if let Some(&needed) = spec.requires.iter().find(|&&req| !self.built(req)) {
+            return Some(match needed {
+                Product::Factory => "Build site 2 first",
+                _ => "Build site 1 first",
+            });
+        }
+        if self.queue.len() >= 6 {
+            return Some("Production queue full");
+        }
+        (self.credits < self.price(item)).then_some("Insufficient credits")
     }
 }
 
-/// Additional state for mirror matches. Numeric IDs are never recycled.
+/// Additional state for faction matches. Numeric IDs are never recycled.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Skirmish {
     pub sides: [Side; 2],
@@ -206,14 +223,28 @@ impl Skirmish {
         self.strikers.contains(&id)
     }
 
+    /// Resolve a live robot's production role for combat and presentation.
+    pub fn unit_product(&self, id: u32) -> Product {
+        if self.striker(id) {
+            Product::Striker
+        } else {
+            Product::Scout
+        }
+    }
+
     /// Pads and tanker lanes are permanently reserved for their designated use.
     pub fn reserved(&self) -> Vec<Tile> {
+        Self::reserved_for(self.sides.each_ref().map(|side| side.faction))
+    }
+
+    /// The AI and simulation must use the same footprints before construction.
+    pub fn reserved_for(factions: [Faction; 2]) -> Vec<Tile> {
         let mut tiles = vec![];
         for p in 0..=1 {
             for product in [Product::Converter, Product::Factory] {
-                let Tile(x, y) = product.pad(p).unwrap();
-                for i in x..x + 2 {
-                    for j in y..y + 2 {
+                let (Tile(x, y), size) = factions[p as usize].foundation(product, p).unwrap();
+                for i in x..x + size {
+                    for j in y..y + size {
                         tiles.push(Tile(i, j));
                     }
                 }
@@ -232,6 +263,17 @@ fn home(p: u8) -> Tile {
 }
 
 impl World {
+    /// Bind seat-specific rules after populating the map and before tick zero.
+    pub(crate) fn set_factions(&mut self, factions: [Faction; 2]) {
+        for (side, faction) in self.battle.as_mut().unwrap().sides.iter_mut().zip(factions) {
+            side.faction = faction;
+            side.credits = faction.rules().credits;
+        }
+        for u in &mut self.units {
+            u.health = factions[u.owner as usize].product(Product::Scout).health;
+        }
+    }
+
     /// Present only on the Basin battlefield.
     pub fn skirmish(&self) -> Option<&Skirmish> {
         self.battle.as_ref()
@@ -275,13 +317,7 @@ impl World {
         }
         let side = &self.battle.as_ref().unwrap().sides[1];
         if side.queue.is_empty() && self.tick.is_multiple_of(10) {
-            let item = if !side.converter {
-                Product::Converter
-            } else if !side.factory {
-                Product::Factory
-            } else {
-                Product::Striker
-            };
+            let item = side.next_site().unwrap_or(Product::Striker);
             if side.blocked(item).is_none() {
                 self.action(1, Action::Purchase(item), events);
             }
@@ -304,7 +340,7 @@ impl World {
             return;
         }
         let item = job.product;
-        let at = if let Some(at) = item.pad(p) {
+        let at = if let Some((at, _)) = side.faction.foundation(item, p) {
             match item {
                 Product::Converter => side.converter = true,
                 Product::Factory => side.factory = true,
@@ -334,12 +370,10 @@ impl World {
             };
             let id = battle.next_id;
             battle.next_id += 1;
-            let health = if item == Product::Striker {
+            if item == Product::Striker {
                 battle.strikers.push(id);
-                24
-            } else {
-                10
-            };
+            }
+            let health = side.faction.product(item).health;
             self.units.push(Unit {
                 id,
                 owner: p,
@@ -359,7 +393,11 @@ impl World {
         let mut hits = vec![0u16; self.units.len()];
         for actor in &self.units {
             let at = actor.position.tile();
-            let amount = if battle.striker(actor.id) { 5 } else { 2 };
+            let role = battle.unit_product(actor.id);
+            let amount = battle.sides[actor.owner as usize]
+                .faction
+                .product(role)
+                .damage;
             let enemy = 1 - actor.owner;
             let target = self
                 .units
@@ -381,6 +419,8 @@ impl World {
         for (u, amount) in self.units.iter_mut().zip(hits) {
             u.health = u.health.saturating_sub(amount.min(255) as u8);
             if u.health == 0 {
+                let side = &mut battle.sides[u.owner as usize];
+                side.credits += side.faction.salvage(side.factory);
                 battle.strikers.retain(|id| *id != u.id);
                 events.push(Event::Blast(u.position.tile()));
                 events.push(Event::Destroyed(u.id));

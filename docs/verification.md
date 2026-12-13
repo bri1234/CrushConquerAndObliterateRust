@@ -5,6 +5,13 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M8 additions
+
+The M7 observations below describe the original six-model build. M8 includes
+twelve GLBs and ten regression fixtures. The package check also runs a mixed
+AI duel, compares its recording against fixtures/relay.json and checks the
+graphical replay hash. See [factions](factions.md).
+
 ## Reproduce the build
 
 Use the stable x86_64-pc-windows-msvc toolchain, PowerShell 7 and a native linker.

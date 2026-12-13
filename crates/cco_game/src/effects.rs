@@ -17,19 +17,27 @@ pub fn show(
     mut gizmos: Gizmos,
 ) {
     let me = game.player();
+    let faction = game
+        .replay
+        .world()
+        .skirmish()
+        .map_or_else(Default::default, |b| b.sides[me as usize].faction);
     let mut tone = None;
     for event in std::mem::take(&mut game.events) {
         match event {
             Event::Ordered(p, item) if p == me => {
-                game.feedback = format!("{item:?} queued");
+                game.feedback = format!("{} queued", faction.product(item).name);
                 tone = Some(480.);
             }
             Event::Cancelled(p, item) if p == me => {
-                game.feedback = format!("Refund +{}", item.cost());
+                game.feedback = format!(
+                    "Refund +{}",
+                    game.replay.world().skirmish().unwrap().sides[me as usize].price(item)
+                );
                 tone = Some(320.);
             }
             Event::Ready(p, item, t) if p == me => {
-                game.feedback = format!("{item:?} ready");
+                game.feedback = format!("{} ready", faction.product(item).name);
                 tone = Some(740.);
                 flashes.push(Flash(t, t, 0.3));
             }
@@ -74,14 +82,20 @@ pub fn show(
             (Product::Factory, b.sides[me as usize].factory),
         ] {
             if !built {
-                let t = item.pad(me).unwrap();
-                let center = position(t) + Vec3::new(0.5, 0.05, 0.5);
+                let (t, size) = faction.foundation(item, me).unwrap();
+                let edge = f32::from(size);
+                let half = (edge - 1.) * 0.5;
+                let center = position(t) + Vec3::new(half, 0.05, half);
                 let active = b.sides[me as usize]
                     .queue
                     .front()
                     .is_some_and(|j| j.product == item);
                 gizmos.cube(
-                    Transform::from_translation(center).with_scale(Vec3::new(1.95, 0.03, 1.95)),
+                    Transform::from_translation(center).with_scale(Vec3::new(
+                        edge - 0.05,
+                        0.03,
+                        edge - 0.05,
+                    )),
                     if active {
                         Color::srgb(1., 0.77, 0.2)
                     } else {
@@ -92,7 +106,12 @@ pub fn show(
         }
         for u in world.contacts(me) {
             let ratio = world.health(u.id).unwrap_or_default() as f32
-                / if b.striker(u.id) { 24. } else { 10. };
+                / f32::from(
+                    b.sides[u.owner as usize]
+                        .faction
+                        .product(b.unit_product(u.id))
+                        .health,
+                );
             if ratio < 1. {
                 let start = position(u.at) + Vec3::Y * 1.1;
                 let half = Vec3::new(0.27, 0., -0.27);

@@ -1,4 +1,4 @@
-//! Interactive Series 9 battlefield and deterministic recording playback.
+//! Interactive faction battlefield and deterministic recording playback.
 mod assets;
 mod benchmark;
 mod command;
@@ -9,16 +9,34 @@ mod field;
 mod online;
 mod smoke;
 mod view;
+mod visuals;
 use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
-use cco_core::{Contact, Event, Fog, Product, Replay, Tile};
+use cco_core::{Contact, Event, Faction, Fog, Product, Replay, Tile};
 use command::Phase;
+use std::collections::HashMap;
+use visuals::{Visual, roster};
 
 /// Run a live match, or open a navigation recording passed on the command line.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let mut opponent = command::Opponent::default();
     let mut network = None;
-    let (replay, playback) = match args.next() {
+    let mut mode = args.next();
+    if mode.as_deref() == Some(std::ffi::OsStr::new("--factions")) {
+        for slot in &mut opponent.factions {
+            let name = args.next().ok_or("expected --factions BLUE RED")?;
+            *slot = Faction::parse(name.to_str().ok_or("invalid faction")?)?;
+        }
+        mode = args.next();
+        if let Some(flag) = mode.as_ref()
+            && flag != "--arena"
+            && flag != "--host"
+            && flag != "--join"
+        {
+            return Err("select factions only for live matches".into());
+        }
+    }
+    let (replay, playback) = match mode {
         Some(flag) if flag == "--benchmark" => {
             let case = args.next().ok_or("expected benchmark case")?;
             if args.next().is_some() {
@@ -43,7 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for p in 0..=1 {
                 cco_ai::Analysis::scan(&map, p)?;
             }
-            let (link, game) = online::Online::open(role, address, map)?;
+            let (link, game) = online::Online::open(role, address, map, opponent.factions)?;
             network = Some(link);
             (game, false)
         }
@@ -63,12 +81,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             opponent.custom = Some(map.clone());
             opponent.strategy = Some(cco_ai::Bot::Neon);
             (
-                Replay::duel(map, 9, [cco_core::Difficulty::Normal; 2])?,
+                Replay::duel(map, 9, [cco_core::Difficulty::Normal; 2])?
+                    .with_factions(opponent.factions)?,
                 false,
             )
         }
         None => (
-            Replay::parse(include_bytes!("../../../fixtures/basin.json"))?.into_live(),
+            Replay::parse(include_bytes!("../../../fixtures/basin.json"))?
+                .into_live()
+                .with_factions(opponent.factions)?,
             false,
         ),
         Some(flag) if flag == "--sandbox" => (
@@ -121,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     app.insert_resource(ClearColor(Color::srgb(0.026, 0.043, 0.065)));
     app.add_plugins(DefaultPlugins.set(assets::plugin()?).set(WindowPlugin {
         primary_window: Some(Window {
-            title: "CCO | Series 9".into(),
+            title: "CrushConquerAndObliterate".into(),
             ..default()
         }),
         ..default()
@@ -236,7 +257,7 @@ fn simulate(mut game: ResMut<Match>) {
 /// A stable visual identity independent of Bevy entity allocation.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum Actor {
-    Scout(u32),
+    Mobile(u32),
     Base(Tile),
     Site(u8, Product),
     Tanker(u8),
@@ -245,6 +266,7 @@ enum Actor {
 /// Team material and optional loop attached when the GLB hierarchy arrives.
 #[derive(Component)]
 struct Model {
+    file: &'static str,
     paint: Handle<StandardMaterial>,
     animation: Option<(Handle<AnimationGraph>, AnimationNodeIndex)>,
 }
@@ -253,7 +275,18 @@ struct Model {
 #[derive(Resource)]
 struct Fleet {
     paints: [Handle<StandardMaterial>; 2],
-    loops: [(Handle<AnimationGraph>, AnimationNodeIndex); 3],
+    loops: HashMap<(&'static str, usize), (Handle<AnimationGraph>, AnimationNodeIndex)>,
+}
+
+impl Fleet {
+    /// Team paint and animation handles are shared across instances.
+    fn model(&self, visual: Visual, team: usize) -> Model {
+        Model {
+            file: visual.file,
+            paint: self.paints[team].clone(),
+            animation: visual.clip.map(|i| self.loops[&(visual.file, i)].clone()),
+        }
+    }
 }
 
 /// Cache animation graphs and team colors once at startup.
@@ -265,12 +298,17 @@ fn setup(
 ) {
     let paints = [Color::srgb(0.01, 0.65, 1.), Color::srgb(1., 0.12, 0.025)]
         .map(|color| materials.add(color));
-    let loops = ["spaehroboter", "angriffsroboter", "tankeroid"].map(|name| {
-        let (graph, index) = AnimationGraph::from_clip(
-            server.load(GltfAssetLabel::Animation(0).from_asset(format!("series9/{name}.glb"))),
-        );
-        (graphs.add(graph), index)
-    });
+    let mut loops = HashMap::new();
+    for spec in Faction::ALL.into_iter().flat_map(|f| roster(f).all()) {
+        if let Some(i) = spec.clip {
+            loops.entry((spec.file, i)).or_insert_with(|| {
+                let (graph, index) = AnimationGraph::from_clip(
+                    server.load(GltfAssetLabel::Animation(i).from_asset(spec.file)),
+                );
+                (graphs.add(graph), index)
+            });
+        }
+    }
     commands.insert_resource(Fleet { paints, loops });
 }
 
@@ -281,44 +319,43 @@ fn sync(
     clock: Res<Time<Fixed>>,
     fleet: Res<Fleet>,
     server: Res<AssetServer>,
-    mut models: Query<(Entity, &Actor, &mut Transform)>,
+    mut models: Query<(Entity, &Actor, &Model, &mut Transform)>,
 ) {
     let world = game.replay.world();
     let battle = world.skirmish();
+    let team = |p: u8| roster(battle.map_or(Faction::Series9, |b| b.sides[p as usize].faction));
     let mut active = vec![];
-    let mut draw = |actor: Actor,
-                    owner: u8,
-                    name: &str,
-                    animation: Option<usize>,
-                    position: Vec3,
-                    scale: f32,
-                    direction: Vec3| {
-        active.push(actor);
-        if let Some((_, _, mut t)) = models.iter_mut().find(|(_, a, _)| **a == actor) {
-            t.translation = position;
-            if direction != Vec3::ZERO {
-                t.look_to(direction, Vec3::Y);
+    let mut draw =
+        |actor: Actor, owner: u8, visual: Visual, position: Vec3, scale: f32, direction: Vec3| {
+            active.push(actor);
+            if let Some((entity, _, model, mut t)) =
+                models.iter_mut().find(|(_, a, _, _)| **a == actor)
+            {
+                if model.file != visual.file {
+                    // Menu changes can preserve actor IDs while replacing the roster.
+                    commands.entity(entity).despawn();
+                } else {
+                    t.translation = position;
+                    if direction != Vec3::ZERO {
+                        t.look_to(direction, Vec3::Y);
+                    }
+                    return;
+                }
             }
-            return;
-        }
-        let mut transform = Transform::from_translation(position).with_scale(Vec3::splat(scale));
-        if direction != Vec3::ZERO {
-            transform.look_to(direction, Vec3::Y);
-        }
-        commands
-            .spawn((
-                WorldAssetRoot(
-                    server.load(GltfAssetLabel::Scene(0).from_asset(format!("series9/{name}.glb"))),
-                ),
-                transform,
-                Model {
-                    paint: fleet.paints[owner as usize].clone(),
-                    animation: animation.map(|i| fleet.loops[i].clone()),
-                },
-                actor,
-            ))
-            .observe(configure);
-    };
+            let mut transform =
+                Transform::from_translation(position).with_scale(Vec3::splat(scale * visual.scale));
+            if direction != Vec3::ZERO {
+                transform.look_to(direction, Vec3::Y);
+            }
+            commands
+                .spawn((
+                    WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(visual.file))),
+                    transform,
+                    fleet.model(visual, owner as usize),
+                    actor,
+                ))
+                .observe(configure);
+        };
     for unit in world.contacts(game.player()) {
         let to = field::position(unit.at);
         let from = game
@@ -326,23 +363,18 @@ fn sync(
             .iter()
             .find(|u| u.id == unit.id)
             .map_or(to, |u| field::position(u.at));
-        let striker = battle.is_some_and(|b| b.striker(unit.id));
+        let role = battle.map_or(Product::Scout, |b| b.unit_product(unit.id));
         let alpha = if game.phase == Phase::Running && !game.replay.finished() {
             clock.overstep_fraction()
         } else {
             1.
         };
         draw(
-            Actor::Scout(unit.id),
+            Actor::Mobile(unit.id),
             unit.owner,
-            if striker {
-                "angriffsroboter"
-            } else {
-                "spaehroboter"
-            },
-            Some(usize::from(striker)),
+            team(unit.owner).product(role),
             from.lerp(to, alpha),
-            if striker { 0.52 } else { 0.59 },
+            1.,
             to - from,
         );
     }
@@ -357,10 +389,9 @@ fn sync(
             draw(
                 Actor::Base(t),
                 base.owner,
-                "rechenzentrum",
-                None,
+                team(base.owner).hq,
                 center,
-                base.size as f32 / 4.4,
+                base.size as f32,
                 Vec3::ZERO,
             );
         }
@@ -368,19 +399,16 @@ fn sync(
     if let Some(b) = battle {
         for p in 0..=1 {
             let side = &b.sides[p as usize];
-            for (item, built, name) in [
-                (Product::Converter, side.converter, "energiekonverter"),
-                (Product::Factory, side.factory, "mikroboterfabrik"),
-            ] {
-                let t = item.pad(p).unwrap();
-                if built && world.fog(game.player(), t) == Fog::Visible {
+            for item in [Product::Converter, Product::Factory] {
+                let (t, size) = side.faction.foundation(item, p).unwrap();
+                let offset = (size as f32 - 1.) * 0.5;
+                if side.built(item) && world.fog(game.player(), t) == Fog::Visible {
                     draw(
                         Actor::Site(p, item),
                         p,
-                        name,
-                        None,
-                        field::position(t) + Vec3::new(0.5, 0., 0.5),
-                        0.49,
+                        team(p).product(item),
+                        field::position(t) + Vec3::new(offset, 0., offset),
+                        size as f32,
                         Vec3::ZERO,
                     );
                 }
@@ -391,10 +419,9 @@ fn sync(
                 draw(
                     Actor::Tanker(p),
                     p,
-                    "tankeroid",
-                    Some(2),
+                    team(p).tanker,
                     field::position(t),
-                    0.48,
+                    1.,
                     if (p == 0) == (side.cargo == 0) {
                         Vec3::NEG_X
                     } else {
@@ -404,7 +431,7 @@ fn sync(
             }
         }
     }
-    for (entity, actor, _) in &models {
+    for (entity, actor, _, _) in &models {
         if !active.contains(actor) {
             commands.entity(entity).despawn();
         }

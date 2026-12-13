@@ -99,10 +99,18 @@ fn build(
     if !side.queue.is_empty() {
         return (None, "producer busy");
     }
-    let (item, why) = if !side.converter && terrain.pads[0] {
-        (Product::Converter, "establish income")
-    } else if !side.factory && terrain.pads[1] {
-        (Product::Factory, "unlock production")
+    let (item, why) = if let Some(site) = side.next_site() {
+        if !terrain.pads[usize::from(site == Product::Factory)] {
+            return (None, "blocked site");
+        }
+        (
+            site,
+            if site == Product::Converter {
+                "establish income"
+            } else {
+                "unlock production"
+            },
+        )
     } else if (plan.bot == Bot::Neon && (threat || terrain.narrow)) || plan.scout_every == 0 {
         (Product::Striker, "concentrate strength")
     } else if (produced + 1).is_multiple_of(u32::from(plan.scout_every)) {
@@ -126,7 +134,18 @@ fn build(
 impl Commander {
     /// Stagger attack timing by seed without reading the wall clock or a global RNG.
     pub fn new(map: &Map, seed: u64, player: u8, profile: Profile) -> Result<Self, &'static str> {
-        let terrain = Analysis::scan(map, player)?;
+        Self::for_factions(map, seed, player, profile, cco_core::MIRROR)
+    }
+
+    /// Initialize a planner for the same roster pairing as the simulation.
+    pub fn for_factions(
+        map: &Map,
+        seed: u64,
+        player: u8,
+        profile: Profile,
+        factions: [cco_core::Faction; 2],
+    ) -> Result<Self, &'static str> {
+        let terrain = Analysis::for_factions(map, player, factions)?;
         let phase = (seed.wrapping_mul(0x9e3779b97f4a7c15) >> 60) as u32;
         Ok(Self {
             player,

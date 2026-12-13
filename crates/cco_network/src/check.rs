@@ -3,11 +3,29 @@ use crate::{Intent, Role, Session, State};
 use cco_core::{Action, Map, Product, Replay, Tile};
 use std::{error::Error, fs, io::Write, path::Path, time::Duration};
 
+/// Choose the correct opening order for each seat, even in a mixed match.
+pub fn demo_order(game: &Replay, player: u8) -> Option<Intent> {
+    let side = &game.world().skirmish()?.sides[player as usize];
+    let opening = side.faction.rules().opening;
+    let tick = game.world().tick();
+    if tick == 1 {
+        return Some(Intent::Action(Action::Purchase(opening[0])));
+    }
+    if tick == 2 + u32::from(side.duration(opening[0])) {
+        return Some(Intent::Action(Action::Purchase(opening[1])));
+    }
+    let intent = demonstration(player, tick)?;
+    if let Intent::Action(Action::Purchase(item)) = intent
+        && side.blocked(item).is_some()
+    {
+        return None;
+    }
+    Some(intent)
+}
+
 /// Orders are queued immediately after the indicated completed tick.
-pub fn demonstration(player: u8, tick: u32) -> Option<Intent> {
+fn demonstration(player: u8, tick: u32) -> Option<Intent> {
     let action = match (player, tick) {
-        (_, 1) => Action::Purchase(Product::Converter),
-        (_, 17) => Action::Purchase(Product::Factory),
         (0, 38 | 56 | 95 | 136 | 164 | 191) | (1, 65 | 98 | 150 | 175) => {
             Action::Purchase(Product::Striker)
         }
@@ -56,7 +74,7 @@ pub fn loopback(dir: &Path, delay: Duration) -> Result<(), Box<dyn Error>> {
                 break;
             }
             if net.step(game).is_some() {
-                if let Some(intent) = demonstration(net.player(), game.world().tick()) {
+                if let Some(intent) = demo_order(game, net.player()) {
                     assert!(net.queue(&[intent]));
                 }
                 std::thread::sleep(latency);

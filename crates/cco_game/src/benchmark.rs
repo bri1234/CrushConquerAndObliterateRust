@@ -1,5 +1,5 @@
 //! Repeatable renderer workloads, deliberately independent of the 24 x 24 simulation limit.
-use crate::{Fleet, Model, configure, field, setup, view};
+use crate::{Fleet, configure, field, setup, view};
 use bevy::{
     diagnostic::{DiagnosticPath, DiagnosticsStore},
     prelude::*,
@@ -157,25 +157,23 @@ fn populate(
         } else {
             3 + i % 2
         };
-        let (name, size, clip) = match kind {
-            0 => ("rechenzentrum", 0.6, None),
-            1 => ("energiekonverter", 0.5, None),
-            2 => ("mikroboterfabrik", 0.5, None),
-            3 => ("spaehroboter", 0.59, Some(0)),
-            _ if *scene == Scene::Base => ("tankeroid", 0.48, Some(2)),
-            _ => ("angriffsroboter", 0.52, Some(1)),
+        let roster = crate::visuals::roster(cco_core::Faction::Series9);
+        use cco_core::Product;
+        let (mut visual, size) = match kind {
+            0 => (roster.hq, 0.6),
+            1 => (roster.product(Product::Converter), 0.5),
+            2 => (roster.product(Product::Factory), 0.5),
+            3 => (roster.product(Product::Scout), 0.59),
+            _ if *scene == Scene::Base => (roster.tanker, 0.48),
+            _ => (roster.product(Product::Striker), 0.52),
         };
+        if *scene == Scene::Static {
+            visual.clip = None;
+        }
         let mut root = commands.spawn((
-            WorldAssetRoot(
-                server.load(GltfAssetLabel::Scene(0).from_asset(format!("series9/{name}.glb"))),
-            ),
+            WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(visual.file))),
             Transform::from_translation(start).with_scale(Vec3::splat(size)),
-            Model {
-                paint: fleet.paints[team].clone(),
-                animation: clip
-                    .filter(|_| *scene != Scene::Static)
-                    .map(|id: usize| fleet.loops[id].clone()),
-            },
+            fleet.model(visual, team),
         ));
         if *scene != Scene::Base {
             root.insert(March(start));

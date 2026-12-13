@@ -4,9 +4,7 @@ pub mod check;
 mod tests;
 mod wire;
 
-use cco_core::{
-    Action, Event, Map, REPLAY_VERSION, RULESET_VERSION, Replay, SIDE, SNAPSHOT_VERSION, Tile,
-};
+use cco_core::{Action, Event, Faction, MIRROR, Map, Replay, SIDE, Tile};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -44,6 +42,8 @@ impl Role {
 #[serde(deny_unknown_fields)]
 struct Identity {
     protocol: u16,
+    #[serde(default, skip_serializing_if = "is_mirror")]
+    factions: [Faction; 2],
     replay: u8,
     snapshot: u8,
     rules: u32,
@@ -51,6 +51,11 @@ struct Identity {
     seed: u64,
     tick_hz: u8,
     initial: u64,
+}
+
+/// Preserve the original wire representation for Series 9 peers.
+fn is_mirror(pair: &[Faction; 2]) -> bool {
+    *pair == MIRROR
 }
 
 /// A command's sequence is its position in its owner's single tick packet.
@@ -156,14 +161,27 @@ impl Session {
         map: Map,
         seed: u64,
     ) -> Result<(Self, Replay), Failure> {
+        Self::open_matchup(role, address, map, seed, MIRROR)
+    }
+
+    /// The host and guest must agree on both seats in blue/red order.
+    pub fn open_matchup(
+        role: Role,
+        address: SocketAddr,
+        map: Map,
+        seed: u64,
+        factions: [Faction; 2],
+    ) -> Result<(Self, Replay), Failure> {
         let identity_map = format!("{:x}", Sha256::digest(map.document()));
-        let game = Replay::multiplayer(map, seed)?;
+        let game = Replay::multiplayer(map, seed)?.with_factions(factions)?;
+        let (replay, snapshot, rules) = game.versions();
         let identity = Identity {
             protocol: PROTOCOL,
-            replay: REPLAY_VERSION,
-            snapshot: SNAPSHOT_VERSION,
+            factions,
+            replay,
+            snapshot,
             map_sha256: identity_map,
-            rules: RULESET_VERSION,
+            rules: rules.expect("network sessions bind a ruleset"),
             seed,
             tick_hz: TICK_HZ,
             initial: game.state_hash(),
@@ -400,6 +418,9 @@ impl Session {
 fn compatible(a: &Identity, b: &Identity) -> Result<(), Failure> {
     if a.protocol != b.protocol {
         return Err(Failure::Incompatible("protocol"));
+    }
+    if a.factions != b.factions {
+        return Err(Failure::Incompatible("factions"));
     }
     if a.replay != b.replay || a.snapshot != b.snapshot {
         return Err(Failure::Incompatible("recording format"));

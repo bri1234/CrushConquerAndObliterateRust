@@ -85,3 +85,11 @@ foreach ($image in 'live','replay','Host','Guest') {
     if ((Get-Item -LiteralPath (Join-Path $work "target/$image.png")).Length -lt 1024) {throw "Missing $image capture"}
 }
 Write-Output 'Verified both graphical peers, 181 boundaries, reference recordings and four captures.'
+
+# Recreate a mixed-roster fixture using the packaged AI, then play it graphically.
+$null = Complete-CcoCheck (Start-CcoCheck 'duel' '--factions relay series9 --duel neon argon 9 normal target/duel' 'release' 'cco_headless.exe')
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/relay.json')).Hash
+if ((Get-FileHash -LiteralPath (Join-Path $work 'target/duel/match.json')).Hash -ne $reference) {throw 'Faction duel mismatch'}
+$mixed = Complete-CcoCheck (Start-CcoCheck 'mixed' 'target/duel/match.json' '1')
+if ($mixed -notmatch '(?m)^240 bc55c0a98df4c0ea ') {throw 'Mixed replay mismatch'}
+Write-Output 'Verified Relay versus Series 9 and graphical playback at tick 240.'

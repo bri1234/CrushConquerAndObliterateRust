@@ -1,6 +1,6 @@
 # M4 play guide and simulation rules
 
-The Basin is a symmetric, local Series 9 match. Blue is human controlled.
+The default Basin setup is a symmetric Series 9 match. See the [faction guide](factions.md) for alternate rosters. Blue is human controlled.
 Red follows a fixed schedule. The [map](../crates/cco_core/src/world/basin.json)
 and [example recording](../fixtures/basin.json) are original test content.
 No installation or data from another game is used.

@@ -1,0 +1,166 @@
+//! Faction rules. Product roles and player seats are independent of faction identity.
+//! Costs, hit points and five-Hz work durations use integers only.
+use crate::{Product, Tile};
+use serde::{Deserialize, Serialize};
+
+/// Stable recording names. Relay is a synthetic integration faction.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Faction {
+    #[default]
+    #[serde(rename = "series9")]
+    Series9,
+    Relay,
+}
+
+/// The default pairing preserves existing solo, tournament and network formats.
+pub const MIRROR: [Faction; 2] = [Faction::Series9; 2];
+
+/// Construction and production rules for a shared command role.
+pub struct Blueprint {
+    pub name: &'static str,
+    pub price: u16,
+    pub ticks: u16,
+    pub requires: &'static [Product],
+    /// Square foundation edge in tiles, zero for mobile products.
+    pub size: u8,
+    pub health: u8,
+    pub damage: u16,
+}
+
+/// The opening lists the two sites in dependency order, independent of hotkeys.
+pub struct Rules {
+    pub name: &'static str,
+    pub opening: [Product; 2],
+    pub credits: u16,
+    pub shipment: u16,
+    converter: Blueprint,
+    factory: Blueprint,
+    scout: Blueprint,
+    striker: Blueprint,
+}
+
+/// Sites have no separate combat health in the Basin rules.
+const fn site(
+    name: &'static str,
+    price: u16,
+    ticks: u16,
+    size: u8,
+    requires: &'static [Product],
+) -> Blueprint {
+    Blueprint {
+        name,
+        price,
+        ticks,
+        requires,
+        size,
+        health: 0,
+        damage: 0,
+    }
+}
+
+/// Mobile products share a factory exit and occupy one tile.
+const fn mobile(
+    name: &'static str,
+    price: u16,
+    ticks: u16,
+    health: u8,
+    damage: u16,
+    requires: &'static [Product],
+) -> Blueprint {
+    Blueprint {
+        name,
+        price,
+        ticks,
+        requires,
+        size: 0,
+        health,
+        damage,
+    }
+}
+
+use Product::{Converter, Factory, Scout, Striker};
+
+/// Original M4 values, including the production sequence used by the script.
+static SERIES9: Rules = Rules {
+    name: "Series 9",
+    opening: [Converter, Factory],
+    credits: 240,
+    shipment: 40,
+    converter: site("Converter", 80, 15, 2, &[]),
+    factory: site("Factory", 100, 20, 2, &[Converter]),
+    scout: mobile("Scout", 30, 8, 10, 2, &[Factory]),
+    striker: mobile("Striker", 60, 15, 24, 5, &[Factory]),
+};
+
+/// Test a factory-first economy, a compact pump and independent unit profiles.
+static RELAY: Rules = Rules {
+    name: "Relay (test)",
+    opening: [Factory, Converter],
+    credits: 220,
+    shipment: 32,
+    converter: site("Pump", 65, 12, 1, &[Factory]),
+    factory: site("Works", 80, 18, 2, &[]),
+    scout: mobile("Skimmer", 28, 7, 12, 2, &[Factory]),
+    striker: mobile("Crawler", 54, 13, 22, 5, &[Factory, Converter]),
+};
+
+impl Faction {
+    /// Playable choices in menu order.
+    pub const ALL: [Self; 2] = [Self::Series9, Self::Relay];
+
+    /// Parse the same stable identifiers as the recording format.
+    pub fn parse(name: &str) -> Result<Self, &'static str> {
+        match name {
+            "series9" => Ok(Self::Series9),
+            "relay" => Ok(Self::Relay),
+            _ => Err("expected series9 or relay"),
+        }
+    }
+
+    /// Omit the historical default from serialized state to preserve hashes.
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::Series9
+    }
+
+    /// Select authoritative rules without consulting presentation assets.
+    pub fn rules(self) -> &'static Rules {
+        match self {
+            Self::Series9 => &SERIES9,
+            Self::Relay => &RELAY,
+        }
+    }
+
+    /// Look up a shared command in this faction's production catalog.
+    pub fn product(self, item: Product) -> &'static Blueprint {
+        let r = self.rules();
+        match item {
+            Converter => &r.converter,
+            Factory => &r.factory,
+            Scout => &r.scout,
+            Striker => &r.striker,
+        }
+    }
+
+    /// A compact pump occupies only the cell next to the tanker lane.
+    pub fn foundation(self, item: Product, p: u8) -> Option<(Tile, u8)> {
+        let mut at = item.pad(p)?;
+        let size = self.product(item).size;
+        if item == Converter && size == 1 {
+            if p == 0 {
+                at.1 += 1;
+            } else {
+                at.0 += 1;
+            }
+        }
+        Some((at, size))
+    }
+
+    /// Relay recycles a fraction of a lost robot's chassis when its works is online.
+    pub(crate) fn salvage(self, works: bool) -> u16 {
+        match self {
+            Self::Relay if works => 5,
+            _ => 0,
+        }
+    }
+}

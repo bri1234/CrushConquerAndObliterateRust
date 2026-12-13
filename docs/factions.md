@@ -1,0 +1,86 @@
+# M8 faction guide
+
+Series 9 remains the default. **Relay (test)** is a synthetic second faction
+for testing the roster contract while the Survivors and Mutants model sets
+are unavailable. It uses six additional project-supplied Series 9 exports.
+Its economy and names are experimental. It does not represent either missing
+faction or claim balance parity with the C# game.
+
+## Choose a matchup
+
+In skirmish setup press **F** to cycle blue and **G** to cycle red, or click
+the corresponding row. **B** still selects the opposing strategy. **Enter**
+starts the match. The rules, visuals and starting resources follow the chosen
+faction. Colors, controls and starting locations follow the seat.
+
+~~~powershell
+cargo run --locked -- --factions relay series9
+cargo run --locked -- fixtures/relay.json
+cargo run --locked -p cco_headless -- --factions relay series9 --duel neon argon 9 normal target/relay-duel
+~~~
+
+Both IDs always appear in blue then red order. Use lowercase `series9` or
+`relay`. The client accepts the prefix for local setup, `--arena FILE`,
+`--host` and `--join`. The headless runner accepts it for `--duel`.
+The historical tournament and training commands keep the Series 9 baseline.
+Playback reads the recorded pairing. The sample duel requires a new output
+directory. Its red victory at tick 240 has state hash `bc55c0a98df4c0ea`.
+
+For a [network match](multiplayer.md) give the same blue/red pairing in both
+terminals. Press Enter in each lobby. Mismatched pairs fail before tick zero.
+
+~~~powershell
+cargo run --locked -- --factions relay series9 --host 127.0.0.1:47690
+cargo run --locked -- --factions relay series9 --join 127.0.0.1:47690
+~~~
+
+## Economy and production
+
+Both start with one light unit, a 150-point HQ and 2,400 oil. A delivery
+cycle takes 20 ticks. Costs and durations below are for normal difficulty.
+The queue, cancellation and five-tick-per-second clock follow the
+[Basin guide](skirmish.md).
+
+| Rule | Series 9 | Relay (test) |
+| --- | --- | --- |
+| Starting credits | 240 | 220 |
+| Opening keys | 1 then 2 | 2 then 1 |
+| Oil per trip | 40 | 32 |
+| 1 · Income site | Converter, 80 credits, 15 ticks, 2×2 | Pump, 65 credits, 12 ticks, 1×1, requires Works |
+| 2 · Production site | Factory, 100 credits, 20 ticks, 2×2, requires Converter | Works, 80 credits, 18 ticks, 2×2 |
+| 3 · Light unit | Scout, 30 credits, 8 ticks, 10 HP, 2 damage | Skimmer, 28 credits, 7 ticks, 12 HP, 2 damage |
+| 4 · Heavy unit | Striker, 60 credits, 15 ticks, 24 HP, 5 damage | Crawler, 54 credits, 13 ticks, 22 HP, 5 damage |
+
+For Relay, build the Pump as soon as the Works completes. A Skimmer requires
+only the Works. Spending the Pump budget too early can delay income.
+A Crawler requires both sites. Relay recovers five credits once per own robot
+lost while the Works is online. This credit is separate from delivered oil.
+Relay's small Pump frees three cells on the original pad. Map validation
+keeps the larger Series 9 pads clear so every accepted arena can host both.
+
+## Implementation and verification
+
+- The core's `Faction`, `Rules` and `Blueprint` types map stable production
+  roles to names, prices, ticks, dependencies, sizes and combat profiles.
+  The C# reference maps faction-specific numeric identities in
+  `LockstepGameState.StartingForce`. Rust records named factions and role
+  commands. The renderer never needs interleaved C# IDs.
+- The script and four planners consume the opening sequence. Route analysis
+  uses the same reserved cells as movement. Difficulty scales faction prices
+  and work durations before purchase and cancellation.
+- The game's `visuals.rs` catalog supplies the six roles, model paths, scale
+  and optional looping clip. Swap an ordinary model by updating that catalog,
+  the staged GLB and the SHA-256 manifest. The common loader uses scene zero
+  and paints the material named `TeamColor`. New mechanics still require
+  explicit deterministic code and a ruleset review.
+- Existing Series 9 v1 and v2 hashes stay unchanged. Matches containing Relay
+  use replay and checkpoint v3 with ruleset 2 and a required two-element
+  `factions` array. The pairing is bound to the initial state, checkpoint
+  input digest and network handshake. Older clients cannot play these matches.
+- Automated checks cover four ordered pairs over loopback, 16 AI duels rotating
+  all four strategies, UI selection, script production, refunds, salvage, pad
+  occupancy, malformed input, checkpoint identity, GLB materials and clips.
+  The graphical Relay mirror was also inspected in both player colors.
+  Reproduce with `cargo test --locked --workspace` and
+  `./scripts/check-replays.ps1`. The portable verifier recreates and plays the
+  mixed fixture in addition to the Series 9 acceptance run.

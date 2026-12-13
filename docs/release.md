@@ -4,12 +4,16 @@ This is a local release candidate for Windows x86-64. Use a current graphics
 driver with Vulkan or DirectX 12 support. Extract the entire ZIP into a writable
 folder. Keep the two executables, assets and documentation together.
 Open **cco_game.exe** and press **Enter** for a Series 9 skirmish. The game
-loads its six verified GLBs beside the executable. Rust, Blender, .NET and
+loads its twelve verified GLBs beside the executable. Rust, Blender, .NET and
 the original game files are not part of the runtime setup.
 
 ## Play
 
-Build a converter with **1**, a factory with **2**, then scouts or strikers
+Use **F** to select blue and **G** to select red before pressing Enter.
+The optional Relay test faction uses other Series 9 models. Build Works
+with **2** and then a Pump with **1**. See docs/factions.md for details.
+
+For Series 9 build a converter with **1**, a factory with **2**, then scouts or strikers
 with **3** or **4**. Drag to select and right-click to move. **Q** sends
 combat units to the opposing headquarters. **X** cancels the last purchase.
 Pan with **WASD**, zoom with the wheel and change projection with **I**.
@@ -22,6 +26,7 @@ Run these examples from a PowerShell prompt in the extracted folder.
 
 ~~~powershell
 .\cco_game.exe
+.\cco_game.exe --factions relay series9
 .\cco_game.exe fixtures\network.json
 .\cco_game.exe --seed 42
 .\cco_game.exe --editor basin-edit.json
@@ -48,7 +53,7 @@ multiplayer protocol. In source examples replace `cargo run --locked --` with
 Compare the archive SHA-256 with its sidecar using Get-FileHash. After extracting
 the package run `.\verify-release.ps1` from PowerShell. It verifies all
 listed files and runs a live match, graphical and headless playback and a
-two-client loopback match. The script prints a new temporary directory for
+two-client loopback match. It also reproduces a mixed AI duel and plays its recording. The script prints a new temporary directory for
 logs, screenshots and recordings. It leaves the extracted folder unchanged.
 Run the check on a fresh Windows installation for independent release sign-off.
 

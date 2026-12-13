@@ -7,13 +7,16 @@ collects available top-level notices and declared license files. The list
 includes build dependencies. It is an inventory for review. Check missing
 notices and corresponding source provision before distributing any binaries.
 
-The six GLBs are local Series9 exports supplied with this project. The file
+The twelve GLBs are local Series9 exports supplied with this project. The file
 `crates/cco_game/assets.sha256` (bundle root `assets.sha256`) records the
 SHA-256, runtime path relative to assets and origin relative to models.
-Every digest matched its source export during M7. TeamColor surfaces and
-the first animation clip on each mobile model are configured at runtime.
+M7 staged the six Series 9 roles. M8 adds six distinct stand-ins for
+[Relay](factions.md) using feuerleitzentrale, oelfoerderanlage,
+makroboterfabrik, radiator, robopanzer and mobile_oelfoerderanlage.
+TeamColor surfaces and the first clip on each mobile unit and the Relay HQ
+are configured at runtime.
 The remaining aircraft and turbine previews are excluded. The model tree
-has no verified redistribution grant for these six files. Public distribution
+has no verified redistribution grant for these files. Public distribution
 remains pending confirmation from the rights holder.
 
 Terrain textures, interface elements and simple tones are generated in Rust.
