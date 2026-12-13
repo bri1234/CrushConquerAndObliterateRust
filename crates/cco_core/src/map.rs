@@ -189,3 +189,77 @@ impl Map {
         &self.spawns
     }
 }
+
+/// Atomic changes supported by the map editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Brush {
+    Paint(Terrain),
+    Base(u8, u8),
+    Spawn(u8),
+    Erase,
+}
+
+impl Map {
+    /// Start a new editable copy of the bundled skirmish map.
+    pub fn basin() -> Self {
+        Self::parse(include_bytes!("world/basin.json")).expect("validated Basin map")
+    }
+
+    /// Save a complete standalone document in the shared map format.
+    pub fn document(&self) -> Vec<u8> {
+        serde_json::to_vec_pretty(self).expect("maps contain only JSON data")
+    }
+
+    /// Apply a single validated edit. Failure leaves the previous map intact.
+    pub fn edit(&mut self, at: Tile, brush: Brush) -> Result<(), Error> {
+        if self.terrain(at).is_none() {
+            return Err(Error::Schedule("outside the map"));
+        }
+        let mut next = self.clone();
+        match brush {
+            Brush::Paint(t) => {
+                let id = match t {
+                    Terrain::Sand => ".",
+                    Terrain::Water => "~",
+                    Terrain::Oil => "o",
+                    Terrain::Rock => "#",
+                };
+                let x = usize::from(at.0);
+                next.rows[usize::from(at.1)].replace_range(x..x + 1, id);
+            }
+            Brush::Base(owner, size) => next.bases.push(Base { owner, at, size }),
+            Brush::Spawn(owner) => next.spawns.push(Spawn { owner, at }),
+            Brush::Erase => {
+                next.bases.retain(|b| !at.within(b.at, b.size));
+                next.spawns.retain(|s| s.at != at);
+            }
+        }
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    /// Check the fixed service lanes, production pads and oil sources used in duel mode.
+    pub fn validate_duel(&self) -> Result<(), Error> {
+        self.validate()?;
+        let original = Self::basin();
+        if self.bases != original.bases || self.spawns != original.spawns {
+            return Err(Error::Schedule(
+                "duels require the original Basin bases and spawns",
+            ));
+        }
+        for t in crate::Skirmish::default().reserved().into_iter().chain([
+            Tile(1, 8),
+            Tile(22, 15),
+            Tile(8, 14),
+            Tile(15, 9),
+        ]) {
+            if self.terrain(t) != original.terrain(t) {
+                return Err(Error::Schedule(
+                    "keep Basin wells, service lanes, pads and exits clear",
+                ));
+            }
+        }
+        Ok(())
+    }
+}

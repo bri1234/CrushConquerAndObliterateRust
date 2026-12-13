@@ -6,3 +6,5 @@ license.workspace = true
 
 [dependencies]
 cco_core = { path = "../cco_core" }
+cco_ai = { path = "../cco_ai" }
+serde_json = "1"

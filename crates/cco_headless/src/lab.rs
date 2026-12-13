@@ -1,0 +1,160 @@
+//! Offline AI tools, map checks and human-readable replay inspection.
+use super::read;
+use cco_ai::{BOTS, LEVELS, Profile, league};
+use cco_core::{Map, Replay};
+use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
+
+const USAGE: &str = "--map FILE | --inspect RECORDING [TICK] | --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
+
+/// Load a profile from a bot name or an explicitly provided trained JSON file.
+fn profile(arg: &str) -> Result<Profile, Box<dyn Error>> {
+    if let Some(bot) = BOTS
+        .into_iter()
+        .find(|b| format!("{b:?}").eq_ignore_ascii_case(arg))
+    {
+        return Ok(bot.into());
+    }
+    let p: Profile = serde_json::from_slice(&read(Path::new(arg))?)?;
+    Ok(p.validate()?)
+}
+
+/// Create a fresh output directory so existing league evidence is never overwritten.
+fn output(name: &str) -> Result<&Path, Box<dyn Error>> {
+    let dir = Path::new(name);
+    fs::create_dir(dir)?;
+    Ok(dir)
+}
+
+/// Parse small positional commands separately from legacy replay execution.
+pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> {
+    let args: Vec<_> = values
+        .iter()
+        .map(|s| s.to_str().ok_or("expected Unicode arguments"))
+        .collect::<Result<_, _>>()?;
+    let map = |i: usize| -> Result<Map, Box<dyn Error>> {
+        match args.get(i) {
+            Some(path) => Ok(Map::parse(&read(Path::new(path))?)?),
+            None => Ok(Map::basin()),
+        }
+    };
+    let skill = |name: &str| {
+        LEVELS
+            .into_iter()
+            .find(|s| format!("{s:?}").eq_ignore_ascii_case(name))
+            .ok_or("expected minimal, low, normal, high or extreme")
+    };
+    match mode.to_str() {
+        Some("--map") if args.len() == 1 => {
+            let mut r = Replay::battlefield(map(0)?, 9)?;
+            let w = r.world();
+            let layout = w.map().unwrap();
+            let n = layout.spawns().len();
+            let bases = layout.bases().len();
+            for _ in 0..10 {
+                r.step().unwrap();
+            }
+            println!(
+                "valid map: {n} units, {bases} bases, tick 10, hash {:016x}",
+                r.state_hash()
+            );
+        }
+        Some("--inspect") if (1..=2).contains(&args.len()) => {
+            let mut r = Replay::parse(&read(Path::new(args[0]))?)?;
+            let limit = args.get(1).map(|s| s.parse::<u32>()).transpose()?;
+            while !r.finished() && limit.is_none_or(|t| r.world().tick() < t) {
+                let events = r.step().unwrap();
+                if !events.is_empty() {
+                    println!("{} {events:?}", r.world().tick());
+                }
+            }
+            if limit.is_some_and(|t| t != r.world().tick()) {
+                return Err("tick outside replay".into());
+            }
+            println!("tick={} hash={:016x}", r.world().tick(), r.state_hash());
+            if let Some(b) = r.world().skirmish() {
+                println!("result={:?}", b.result);
+                for (p, s) in b.sides.iter().enumerate() {
+                    println!(
+                        "player={p} hq={} credits={} delivered={} queue={:?} contacts={:?}",
+                        s.hq,
+                        s.credits,
+                        s.delivered,
+                        s.queue,
+                        r.world().contacts(p as u8).collect::<Vec<_>>()
+                    );
+                }
+            }
+        }
+        Some("--duel") if (5..=6).contains(&args.len()) => {
+            let profiles = [profile(args[0])?, profile(args[1])?];
+            let log = league::play(&map(5)?, args[2].parse()?, profiles, skill(args[3])?, true)?;
+            let dir = output(args[4])?;
+            fs::write(dir.join("match.json"), log.commands)?;
+            fs::write(
+                dir.join("profiles.json"),
+                serde_json::to_vec_pretty(&profiles)?,
+            )?;
+            fs::write(
+                dir.join("result.json"),
+                serde_json::to_vec_pretty(&log.result)?,
+            )?;
+            let mut file = fs::File::create_new(dir.join("decisions.jsonl"))?;
+            for d in log.decisions {
+                writeln!(file, "{}", serde_json::to_string(&d)?)?;
+            }
+            println!("{}", serde_json::to_string(&log.result)?);
+        }
+        Some("--tournament") if (3..=4).contains(&args.len()) => {
+            let rows = league::tournament(
+                &map(3)?,
+                args[0].parse()?,
+                args[1].parse()?,
+                skill(args[2])?,
+            )?;
+            for row in &rows {
+                println!("{}", serde_json::to_string(row)?)
+            }
+            for bot in BOTS {
+                let (mut wins, mut draws, mut losses) = (0, 0, 0);
+                for r in rows.iter().filter(|r| r.bots.contains(&bot)) {
+                    match r.outcome {
+                        cco_core::Outcome::Draw => draws += 1,
+                        cco_core::Outcome::Winner(p) if r.bots[p as usize] == bot => wins += 1,
+                        _ => losses += 1,
+                    }
+                }
+                println!(
+                    "{}",
+                    serde_json::json!({"bot":bot,"wins":wins,"draws":draws,"losses":losses,"points":wins*3+draws})
+                );
+            }
+        }
+        Some("--train") if (5..=6).contains(&args.len()) => {
+            let bot = BOTS
+                .into_iter()
+                .find(|b| format!("{b:?}").eq_ignore_ascii_case(args[0]))
+                .ok_or("unknown bot")?;
+            let (scores, validation) = league::train(
+                &map(5)?,
+                bot,
+                args[1].parse()?,
+                args[2].parse()?,
+                skill(args[3])?,
+            )?;
+            let dir = output(args[4])?;
+            fs::write(dir.join("scores.json"), serde_json::to_vec_pretty(&scores)?)?;
+            fs::write(
+                dir.join("profile.json"),
+                serde_json::to_vec_pretty(&validation.profile)?,
+            )?;
+            fs::write(
+                dir.join("validation.json"),
+                serde_json::to_vec_pretty(&validation)?,
+            )?;
+            println!("{}", serde_json::to_string(&validation)?);
+        }
+        Some("--help") => println!("{USAGE}"),
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}

@@ -4,6 +4,31 @@ use crate::Tile;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
+/// Production handicap and thinking interval adapted from the C# difficulty table.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Difficulty {
+    Minimal,
+    Low,
+    #[default]
+    Normal,
+    High,
+    Extreme,
+}
+
+impl Difficulty {
+    /// Decision interval rounded up to 200 ms ticks, price and duration percentages.
+    pub fn settings(self) -> (u32, u16, u16) {
+        match self {
+            Self::Minimal => (10, 150, 120),
+            Self::Low => (8, 120, 110),
+            Self::Normal => (5, 100, 100),
+            Self::High => (3, 90, 95),
+            Self::Extreme => (2, 75, 85),
+        }
+    }
+}
+
 /// Products share one FIFO per faction.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -71,6 +96,8 @@ pub struct Job {
 /// Logistics and production state for one commander.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Side {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<Difficulty>,
     pub credits: u16,
     pub stock: u16,
     pub delivered: u16,
@@ -85,6 +112,7 @@ pub struct Side {
 impl Default for Side {
     fn default() -> Self {
         Self {
+            skill: None,
             credits: 240,
             stock: 2400,
             delivered: 0,
@@ -99,6 +127,15 @@ impl Default for Side {
 }
 
 impl Side {
+    /// A purchase and its cancellation must use exactly the same price.
+    pub fn price(&self, item: Product) -> u16 {
+        (item.cost() * self.skill.unwrap_or_default().settings().1).div_ceil(100)
+    }
+    /// Round production up to a whole logical tick.
+    pub fn duration(&self, item: Product) -> u16 {
+        (item.ticks() * self.skill.unwrap_or_default().settings().2).div_ceil(100)
+    }
+
     /// Tanker travels in an exclusive service lane and dwells at each end.
     pub fn tanker(&self, p: u8) -> Option<Tile> {
         let x = match self.phase {
@@ -137,7 +174,7 @@ impl Side {
             Product::Factory if self.factory || pending => Some("Factory already ordered"),
             Product::Striker | Product::Scout if !self.factory => Some("Complete a factory first"),
             _ if self.queue.len() >= 6 => Some("Production queue full"),
-            _ if self.credits < item.cost() => Some("Insufficient credits"),
+            _ if self.credits < self.price(item) => Some("Insufficient credits"),
             _ => None,
         }
     }
@@ -170,7 +207,7 @@ impl Skirmish {
     }
 
     /// Pads and tanker lanes are permanently reserved for their designated use.
-    pub(super) fn reserved(&self) -> Vec<Tile> {
+    pub fn reserved(&self) -> Vec<Tile> {
         let mut tiles = vec![];
         for p in 0..=1 {
             for product in [Product::Converter, Product::Factory] {
@@ -208,10 +245,10 @@ impl World {
                 if side.blocked(item).is_some() {
                     return false;
                 }
-                side.credits -= item.cost();
+                side.credits -= side.price(item);
                 side.queue.push_back(Job {
                     product: item,
-                    remaining: item.ticks(),
+                    remaining: side.duration(item),
                 });
                 events.push(Event::Ordered(p, item));
             }
@@ -219,7 +256,7 @@ impl World {
                 let Some(job) = side.queue.pop_back() else {
                     return false;
                 };
-                side.credits += job.product.cost();
+                side.credits += side.price(job.product);
                 events.push(Event::Cancelled(p, job.product));
             }
             Action::Assault => {
@@ -288,7 +325,10 @@ impl World {
             let Some(at) = exits
                 .into_iter()
                 .map(|t| if p == 0 { t } else { Tile(23 - t.0, 23 - t.1) })
-                .find(|t| !self.units.iter().any(|u| u.position.tile() == *t))
+                .find(|t| {
+                    self.field.as_ref().unwrap().map.passable(*t)
+                        && !self.units.iter().any(|u| u.position.tile() == *t)
+                })
             else {
                 return;
             };
@@ -351,7 +391,9 @@ impl World {
 
     /// Run logistics, deployment, movement, damage and victory in fixed order.
     pub(super) fn battle_tick(&mut self, events: &mut Vec<Event>) {
-        self.script(events);
+        if self.scenario == crate::Scenario::Skirmish {
+            self.script(events);
+        }
         for p in 0..=1 {
             self.production(p, events);
         }

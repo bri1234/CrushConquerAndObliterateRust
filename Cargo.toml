@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/cco_game", "crates/cco_core", "crates/cco_headless"]
+members = ["crates/cco_game", "crates/cco_core", "crates/cco_headless", "crates/cco_ai"]
 default-members = ["crates/cco_game"]
 resolver = "3"
 

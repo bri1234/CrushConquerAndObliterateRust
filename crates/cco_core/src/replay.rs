@@ -28,6 +28,8 @@ struct Input {
     commands: Vec<Command>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     map: Option<crate::Map>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    levels: Option<[crate::Difficulty; 2]>,
 }
 
 /// A complete tick boundary bound to a specific replay.
@@ -81,7 +83,20 @@ impl Replay {
             ));
         }
         let mut world = World::initial(input.scenario, input.seed);
-        if input.scenario == Scenario::Navigation {
+        if input.scenario == Scenario::Duel {
+            if input.ticks > 1800 {
+                return Err(Error::Schedule("duel exceeds tick limit"));
+            }
+            let map = input
+                .map
+                .as_ref()
+                .ok_or(Error::Schedule("missing duel map"))?;
+            map.validate_duel()?;
+            world.populate(map.clone());
+            world.set_levels(input.levels.ok_or(Error::Schedule("missing difficulty"))?);
+        } else if input.levels.is_some() {
+            return Err(Error::Schedule("unexpected difficulty"));
+        } else if input.scenario == Scenario::Navigation {
             let map = input
                 .map
                 .clone()
@@ -106,12 +121,44 @@ impl Replay {
             ticks: 1_000_000,
             commands: vec![],
             map: Some(map),
+            levels: None,
         };
         Ok(Self { world, input })
     }
 
+    /// Start a match with two external controllers. All decisions become replay input.
+    pub fn duel(map: crate::Map, seed: u64, levels: [crate::Difficulty; 2]) -> Result<Self, Error> {
+        map.validate_duel()?;
+        let mut world = World::initial(Scenario::Duel, seed);
+        world.populate(map.clone());
+        world.set_levels(levels);
+        Ok(Self {
+            world,
+            input: Input {
+                version: 1,
+                seed,
+                scenario: Scenario::Duel,
+                ticks: 1800,
+                commands: vec![],
+                map: Some(map),
+                levels: Some(levels),
+            },
+        })
+    }
+
+    /// Submit an external command without enabling red orders in scripted matches.
+    pub fn issue(&mut self, player: u8, action: crate::Action) {
+        if self.input.scenario == Scenario::Duel && player <= 1 && !self.finished() {
+            self.enqueue(player, [crate::Order::Action(action)]);
+        }
+    }
+
     /// Start a manual session from the recording's initial battlefield.
     pub fn into_live(mut self) -> Self {
+        if let Some(levels) = self.input.levels {
+            return Self::duel(self.input.map.unwrap(), self.input.seed, levels)
+                .expect("previously validated duel");
+        }
         self.input.commands.clear();
         self.input.ticks = if self.input.scenario == Scenario::Skirmish {
             1800
@@ -146,7 +193,7 @@ impl Replay {
         if self.world.skirmish().is_none() || self.finished() {
             return;
         }
-        self.enqueue([crate::Order::Action(action)]);
+        self.enqueue(0, [crate::Order::Action(action)]);
     }
 
     /// Append local orders to a live, open-ended navigation recording.
@@ -157,18 +204,31 @@ impl Replay {
         let mut ids = ids.to_vec();
         ids.sort_unstable();
         ids.dedup();
-        self.enqueue(ids.into_iter().map(|unit| crate::Order::Move { unit, to }));
+        self.enqueue(
+            0,
+            ids.into_iter().map(|unit| crate::Order::Move { unit, to }),
+        );
+    }
+
+    /// Order only owned actors through the same validated move path as the client.
+    pub fn direct(&mut self, player: u8, ids: &[u32], to: crate::Tile) {
+        if self.input.scenario == Scenario::Duel && player <= 1 && !self.finished() {
+            self.enqueue(
+                player,
+                ids.iter().map(|&unit| crate::Order::Move { unit, to }),
+            );
+        }
     }
 
     /// Keep newly inserted orders in canonical player and sequence order.
-    fn enqueue(&mut self, orders: impl IntoIterator<Item = crate::Order>) {
+    fn enqueue(&mut self, player: u8, orders: impl IntoIterator<Item = crate::Order>) {
         let start = self
             .input
             .commands
-            .partition_point(|c| (c.tick, c.player) <= (self.world.tick, 0));
+            .partition_point(|c| (c.tick, c.player) <= (self.world.tick, player));
         for (index, order) in (start..).zip(orders) {
             let sequence = match index.checked_sub(1).map(|i| &self.input.commands[i]) {
-                Some(c) if c.tick == self.world.tick => {
+                Some(c) if c.tick == self.world.tick && c.player == player => {
                     let Some(next) = c.sequence.checked_add(1) else {
                         break;
                     };
@@ -180,7 +240,7 @@ impl Replay {
                 index,
                 Command {
                     tick: self.world.tick,
-                    player: 0,
+                    player,
                     sequence,
                     order,
                 },
@@ -247,7 +307,7 @@ impl Replay {
         {
             return Err(Error::Checkpoint);
         }
-        if self.input.scenario == Scenario::Skirmish {
+        if self.world.skirmish().is_some() {
             // Validate every derived field by replaying the bounded match prefix.
             let mut reference = Self::parse(&self.recording())?;
             while reference.world.tick < saved.world.tick {

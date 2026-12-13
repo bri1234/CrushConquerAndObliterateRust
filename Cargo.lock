@@ -2159,6 +2159,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cco_ai"
+version = "0.1.0"
+dependencies = [
+ "cco_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cco_core"
 version = "0.1.0"
 dependencies = [
@@ -2173,6 +2182,7 @@ name = "cco_game"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "cco_ai",
  "cco_core",
 ]
 
@@ -2180,7 +2190,9 @@ dependencies = [
 name = "cco_headless"
 version = "0.1.0"
 dependencies = [
+ "cco_ai",
  "cco_core",
+ "serde_json",
 ]
 
 [[package]]

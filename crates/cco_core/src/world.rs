@@ -96,7 +96,7 @@ impl World {
                 spawn(2, 1, Tile(4, 2));
             }
             Scenario::Combat => spawn(1, 1, Tile(3, 3)),
-            Scenario::Skirmish => {
+            Scenario::Skirmish | Scenario::Duel => {
                 world.populate(
                     crate::Map::parse(include_bytes!("world/basin.json"))
                         .expect("validated Basin map"),
@@ -292,5 +292,14 @@ impl World {
             && self.cargo <= 10
             && u16::from(self.deposit) + u16::from(self.cargo) + u16::from(self.delivered)
                 == u16::from(initial.deposit)
+    }
+}
+
+impl World {
+    /// Bind production handicaps to the replay state before the first tick.
+    pub(crate) fn set_levels(&mut self, levels: [crate::Difficulty; 2]) {
+        for (side, level) in self.battle.as_mut().unwrap().sides.iter_mut().zip(levels) {
+            side.skill = Some(level);
+        }
     }
 }

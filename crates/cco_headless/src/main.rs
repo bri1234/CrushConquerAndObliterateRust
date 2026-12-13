@@ -1,4 +1,5 @@
 //! Run, checkpoint and resume deterministic command streams without a display.
+mod lab;
 use cco_core::Replay;
 use std::{
     env,
@@ -27,6 +28,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let path = args
         .next()
         .ok_or("usage: cco_headless FILE [--resume SAVE] [--save-at TICK NEW_FILE]")?;
+    if path.to_string_lossy().starts_with("--") {
+        return lab::run(path, args.collect());
+    }
     let mut replay = Replay::parse(&read(Path::new(&path))?)?;
     let mut save = None;
     let mut resumed = false;
