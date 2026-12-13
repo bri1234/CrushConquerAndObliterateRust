@@ -109,7 +109,16 @@ impl Field {
             let next = route(start, goal, &occupied);
             occupied[next.index()] = true;
             u.position = next.into();
+            if next == start
+                && next != goal
+                && let Some(left) = &mut u.retries
+                && *left > 0
+            {
+                *left -= 1;
+                continue;
+            }
             if next == goal || next == start {
+                u.retries = None;
                 u.goal = None;
             }
         }
@@ -129,6 +138,7 @@ impl World {
                 owner: s.owner,
                 position: s.at.into(),
                 goal: None,
+                retries: None,
                 health: 10,
             })
             .collect();
@@ -156,6 +166,7 @@ impl World {
             let at = u.position.tile();
             if u.owner != s.owner
                 || u.id != s.id
+                || u.retries.is_some_and(|n| n > 12 || u.goal.is_none())
                 || u.health != 10
                 || !field.map.passable(at)
                 || u.position != at.into()

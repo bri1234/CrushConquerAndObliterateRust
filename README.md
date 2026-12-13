@@ -103,6 +103,7 @@ river with Q and protect your headquarters against the red waves.
 | Input | Action |
 | --- | --- |
 | R / T | Generate a random skirmish / restore The Basin in setup |
+| F during play | Cycle compact, line and column for the next move |
 | F / G | Cycle blue / red faction in setup |
 | 1 / 2 | Build the income / production site on the fixed pads |
 | 3 / 4 | Produce the light / heavy unit |

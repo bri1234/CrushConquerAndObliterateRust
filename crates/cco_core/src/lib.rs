@@ -4,6 +4,7 @@ pub use faction::{Blueprint, Faction, MIRROR, Rules};
 pub mod landscape;
 mod map;
 pub use map::{Base, Brush, Deployment, Map, SIDE, Spawn, Terrain};
+pub use world::formation::Formation;
 pub use world::navigation::{Contact, Fog};
 mod replay;
 mod world;
@@ -85,6 +86,7 @@ struct Command {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 enum Order {
     Move { unit: u32, to: Tile },
+    March { unit: u32, to: Tile },
     Build { at: Tile },
     Load,
     Deliver,

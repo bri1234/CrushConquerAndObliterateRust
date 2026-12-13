@@ -420,7 +420,7 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                         us.faction.product(b.unit_product(*id)).name,
                         hp
                     ),
-                    ids => format!("{} selected   {} HP", ids.len(), hp),
+                    ids => format!("{} units  [F] {:?}", ids.len(), controls.formation),
                 },
                 13.,
                 26.,

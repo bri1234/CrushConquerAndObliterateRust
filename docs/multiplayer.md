@@ -60,7 +60,7 @@ cargo run --release --locked -p cco_headless -- fixtures/network.json --resume t
 
 The Rust transport uses TCP with a four-byte big-endian size followed by
 1 to 16,384 bytes of JSON. A partial read or write can span multiple renders.
-The two clients compare protocol 1, replay and snapshot versions, faction pair, ruleset,
+The two clients compare protocol 2, replay and snapshot versions, faction pair, ruleset,
 SHA-256 of the reserialized map, seed, five ticks per second and the initial
 state hash. Both peers must exchange ready messages after these checks.
 

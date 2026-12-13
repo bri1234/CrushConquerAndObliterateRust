@@ -14,7 +14,7 @@ use std::{
 };
 use wire::Wire;
 
-const PROTOCOL: u16 = 1;
+const PROTOCOL: u16 = 2;
 /// Shared fixed rate for the network contract and the graphical client.
 pub const TICK_HZ: u8 = 5;
 /// Bound total stored orders to keep a complete recording below the CLI's read limit.
@@ -64,6 +64,7 @@ fn is_mirror(pair: &[Faction; 2]) -> bool {
 pub enum Intent {
     Action(Action),
     Move { unit: u32, to: Tile },
+    March { unit: u32, to: Tile },
 }
 
 /// Hash at the boundary before applying this batch. The final batch is empty.
@@ -401,6 +402,7 @@ impl Session {
             for intent in frame.orders {
                 match intent {
                     Intent::Action(a) => game.issue(seat as u8, a),
+                    Intent::March { unit, to } => game.march(seat as u8, &[(unit, to)]),
                     Intent::Move { unit, to } => game.direct(seat as u8, &[unit], to),
                 }
             }
@@ -442,6 +444,8 @@ fn valid(orders: &[Intent]) -> bool {
     orders.len() <= PER_TICK
         && orders.iter().all(|i| match i {
             Intent::Action(_) => true,
-            Intent::Move { unit, to } => *unit != 0 && to.0 < SIDE && to.1 < SIDE,
+            Intent::Move { unit, to } | Intent::March { unit, to } => {
+                *unit != 0 && to.0 < SIDE && to.1 < SIDE
+            }
         })
 }

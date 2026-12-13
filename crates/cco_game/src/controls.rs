@@ -1,7 +1,7 @@
 //! Input conversion and local-only overlays.
 use crate::{Actor, Match, field};
 use bevy::prelude::*;
-use cco_core::Tile;
+use cco_core::{Formation, Tile};
 
 /// Screen-aligned drag rectangle.
 #[derive(Component)]
@@ -13,7 +13,8 @@ pub struct Controls {
     pub center: Vec3,
     pub selected: Vec<u32>,
     drag: Option<Vec2>,
-    destination: Option<Tile>,
+    pub formation: Formation,
+    destinations: Vec<Tile>,
 }
 
 impl Controls {
@@ -106,7 +107,7 @@ pub fn input(
     if keys.just_pressed(KeyCode::Escape) {
         state.selected.clear();
         state.drag = None;
-        state.destination = None;
+        state.destinations.clear();
     }
     if keys.just_pressed(KeyCode::F9)
         && let Some(data) = game.replay.completed_recording()
@@ -137,6 +138,14 @@ pub fn input(
     {
         state.drag = None;
         return;
+    }
+    if keys.just_pressed(KeyCode::KeyF) && !game.playback {
+        state.formation = match state.formation {
+            Formation::Compact => Formation::Line,
+            Formation::Line => Formation::Column,
+            Formation::Column => Formation::Compact,
+        };
+        game.feedback = format!("{:?} formation", state.formation);
     }
     let radar = minimap(cursor, window.height());
     let ground = cam
@@ -189,27 +198,32 @@ pub fn input(
         && !state.selected.is_empty()
         && let Some(t) = radar.or(ground)
     {
+        let slots = game
+            .replay
+            .world()
+            .formation(me, &state.selected, t, state.formation);
+        if slots.is_empty() {
+            return;
+        }
         if let Some(link) = &mut game.network {
-            let mut ids = state.selected.clone();
-            ids.sort_unstable();
-            ids.dedup();
-            let orders: Vec<_> = ids
-                .into_iter()
-                .map(|unit| cco_network::Intent::Move { unit, to: t })
+            let orders: Vec<_> = slots
+                .iter()
+                .map(|&(unit, to)| cco_network::Intent::March { unit, to })
                 .collect();
             if !link.session.queue(&orders) {
                 game.feedback = "Order batch full".into();
                 return;
             }
         } else {
-            game.replay.move_group(&state.selected, t);
+            game.replay.march(me, &slots);
         }
         game.feedback = format!("Moving to {}, {}", t.0, t.1);
-        state.destination = Some(t);
+        state.destinations = slots.into_iter().map(|(_, to)| to).collect();
     }
-    if let Some(t) = state.destination
-        && !state.selected.is_empty()
-    {
+    if state.selected.is_empty() {
+        state.destinations.clear();
+    }
+    for &t in &state.destinations {
         gizmos.circle(
             Isometry3d::new(
                 field::position(t) + Vec3::Y * 0.03,

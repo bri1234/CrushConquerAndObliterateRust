@@ -285,6 +285,7 @@ impl World {
             }
             Action::Assault => {
                 for u in self.units.iter_mut().filter(|u| u.owner == p) {
+                    u.retries = None;
                     u.goal = Some(battle.layout.home(1 - p));
                 }
             }
@@ -347,6 +348,7 @@ impl World {
                 owner: p,
                 position: at.into(),
                 goal: None,
+                retries: None,
                 health,
             });
             at

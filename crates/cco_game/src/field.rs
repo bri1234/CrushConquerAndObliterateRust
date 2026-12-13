@@ -223,8 +223,9 @@ pub fn refresh(
         )
     } else {
         format!(
-            "SERIES 9    /    {} SELECTED    /    Drag to select     Right click to move     WASD to pan",
-            controls.selected.len()
+            "{} SELECTED    /    [F] {:?}    /    Drag to select     Right click to move     WASD to pan",
+            controls.selected.len(),
+            controls.formation
         )
     };
     if label.0 != status {

@@ -1,4 +1,5 @@
 //! Authoritative state and deterministic transitions for the baseline scenarios.
+pub(crate) mod formation;
 pub(crate) mod navigation;
 pub(crate) mod skirmish;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
@@ -13,6 +14,9 @@ struct Unit {
     owner: u8,
     position: Position,
     goal: Option<Tile>,
+    /// Remaining blocked steps for a formation order. Legacy moves stop immediately.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retries: Option<u8>,
     health: u8,
 }
 
@@ -86,6 +90,7 @@ impl World {
                 owner,
                 position: at.into(),
                 goal: None,
+                retries: None,
                 health: 10,
             })
         };
@@ -178,7 +183,7 @@ impl World {
             Order::Action(action) if self.battle.is_some() => {
                 return self.action(player, action, events);
             }
-            Order::Move { unit, to }
+            Order::Move { unit, to } | Order::March { unit, to }
                 if (self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE)
                     || to.valid()
                         && matches!(
@@ -193,6 +198,11 @@ impl World {
                 else {
                     return false;
                 };
+                let march = matches!(command.order, Order::March { .. });
+                if march && self.field.is_none() {
+                    return false;
+                }
+                actor.retries = march.then_some(12);
                 actor.goal = Some(to);
             }
             Order::Build { at }

@@ -316,3 +316,18 @@ fn play_to_completion(mut p: Pair) {
     assert_eq!(replay.state_hash(), p.blue.state_hash());
     assert!(replay.world().skirmish().unwrap().result.is_some());
 }
+
+#[test]
+fn formation_steps_use_the_assigned_network_seat() {
+    let mut p = Pair::running();
+    assert!(p.guest.queue(&[Intent::March {
+        unit: 2,
+        to: Tile(14, 12)
+    }]));
+    for _ in 0..5 {
+        p.advance();
+    }
+    assert_eq!(p.blue.world().tile(2), Some((14, 12)));
+    assert_eq!(p.blue.state_hash(), p.red.state_hash());
+    assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
+}

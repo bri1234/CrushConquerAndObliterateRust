@@ -248,6 +248,23 @@ impl Replay {
         self.enqueue(0, [crate::Order::Action(action)]);
     }
 
+    /// Record resolved formation slots. The remote seat is legal only in duels.
+    pub fn march(&mut self, player: u8, slots: &[(u32, crate::Tile)]) {
+        if self.finished()
+            || self.world.map().is_none()
+            || player > 1
+            || (player == 1 && self.input.scenario != Scenario::Duel)
+        {
+            return;
+        }
+        self.enqueue(
+            player,
+            slots
+                .iter()
+                .map(|&(unit, to)| crate::Order::March { unit, to }),
+        );
+    }
+
     /// Append local orders to a live, open-ended navigation recording.
     pub fn move_group(&mut self, ids: &[u32], to: crate::Tile) {
         if self.finished() || self.world.map().is_none() {

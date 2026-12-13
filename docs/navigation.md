@@ -50,11 +50,15 @@ on this small grid. Neighbors are visited north, east, south, west. For an
 unreachable destination, choose the reachable cell with the least Manhattan
 distance to the goal, then the shortest route, then the lowest row-major index.
 Resolve units by ascending ID. An earlier unit can free a cell for a later
-one. Each accepted step reserves its new cell immediately. A group shares
-one target and spreads around occupied cells. An agent already at its best
-reachable fallback stops. A temporarily blocked choke point can require a
-new order. Weighted terrain, group flow fields and the C# congestion detour
-logic remain outside this small-map implementation.
+one. Each accepted step reserves its new cell immediately. Legacy replay moves stop on a blocked step. New live orders use formation
+slots. Press **F** during play to cycle compact, line and column. The axes
+follow the minimap. Right-click to send the selection. Yellow rings mark the
+individual destinations. The planner excludes occupied visible cells and
+reserved sites, computes cardinal reachability and assigns unique slots in
+stable order. A pairwise pass reduces crossing paths. If a unit cannot take
+a step, it retries up to twelve blocked ticks. The budget belongs to that
+order and survives checkpoint recovery. A persistent blockage may still need
+another order. Live and network recordings store the resolved march orders.
 
 Each team sees an inclusive radius of six tiles around scouts and base
 centers. Explored cells retain dim terrain. Undiscovered cells reveal no

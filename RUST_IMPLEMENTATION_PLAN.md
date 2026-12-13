@@ -262,6 +262,33 @@ editor round-tripped rectangular and square layouts and switched terrain
 palettes without affecting connectivity. Version 2 contains terrain and
 landmarks only. Adding playable scenarios on these grids is separate work.
 
+### M10 — Improve group navigation and collision handling
+
+- Assign distinct reachable slots for compact, line and column formations.
+- Avoid crossing paths, reserve steps and retry temporarily blocked moves.
+- Record resolved destinations and synchronize them over TCP.
+
+**Verification** — [Navigation](docs/navigation.md) tests cover stable slot
+assignment, a one-cell corridor, exclusive occupancy, checkpoint recovery
+and remote orders. Existing move recordings keep their original behavior.
+
+### M11 — Allow free placement of economic buildings
+
+- Preview and validate a chosen foundation before spending credits.
+- Recalculate logistics, entry points and movement exclusions. Support
+  cancellation, network orders and deterministic playback.
+
+**Exit criteria** — Both seats can place economic buildings, receive
+shipments and deploy units. Invalid sites leave the economy unchanged.
+
+### M12 — Expand the Series 9 model roster
+
+- Integrate additional project-owned building and unit exports with
+  production, gameplay, animation, team colors and verified packaging.
+
+**Exit criteria** — The new roles are usable during a match, survive
+playback and appear in a standalone build.
+
 ## Engineering and documentation standards
 
 - Write all source comments, Rustdoc, examples, architecture notes and developer
