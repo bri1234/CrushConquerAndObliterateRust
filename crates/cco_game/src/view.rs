@@ -73,6 +73,7 @@ pub fn navigate(
     wheel: Res<AccumulatedMouseScroll>,
     lines: Res<MouseScrollPixelsPerLine>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     mut controls: ResMut<Controls>,
     mut iso: Local<bool>,
 ) {
@@ -85,7 +86,12 @@ pub fn navigate(
     let x = axis(KeyCode::KeyD, KeyCode::KeyA);
     let z = axis(KeyCode::KeyS, KeyCode::KeyW);
     let center = &mut controls.center;
-    *center += Vec3::new(x + z, 0., z - x).normalize_or_zero() * time.delta_secs() * 8. * p.scale;
+    let delta = if game.playback {
+        real.delta_secs()
+    } else {
+        time.delta_secs()
+    };
+    *center += Vec3::new(x + z, 0., z - x).normalize_or_zero() * delta * 8. * p.scale;
     let [w, h] = game
         .replay
         .world()

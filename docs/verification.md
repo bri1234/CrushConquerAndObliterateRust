@@ -5,6 +5,16 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M23
+
+Run `cargo test --locked -p cco_game review::` to compare replay seeks
+against linear state hashes on crossing, network, airlift and v4 ford.
+Coverage includes the beginning, terminal state, one tick before the end,
+rate boundaries, pointer geometry and returning to setup. The portable
+test pauses the recorded acceptance match at tick 100, goes back one tick,
+selects double speed and compares the final hash with the original match
+and headless playback.
+
 ## M22
 
 The graphical check saves the Basin match at tick 70, pauses at 75,

@@ -118,6 +118,12 @@ impl Replay {
                 "invalid skirmish duration or scripted player input",
             ));
         }
+        let world = Self::starting_world(&input)?;
+        Ok(Self { world, input })
+    }
+
+    /// Build tick zero without re-decoding or sorting the command stream.
+    fn starting_world(input: &Input) -> Result<World, Error> {
         let mut world = World::initial(input.scenario, input.seed);
         if input.scenario == Scenario::Duel {
             if input.ticks > 1800 {
@@ -148,7 +154,17 @@ impl Replay {
             world.set_factions(pair);
         }
         world.set_subcells(input.version == REPLAY_VERSION);
-        Ok(Self { world, input })
+        Ok(world)
+    }
+
+    /// Scheduled tick count. A battle may reach a terminal outcome earlier.
+    pub fn duration(&self) -> u32 {
+        self.input.ticks
+    }
+
+    /// Restore the initial state of this validated recording without dropping orders.
+    pub fn rewind(&mut self) {
+        self.world = Self::starting_world(&self.input).expect("validated scenario settings");
     }
 
     /// Start interactive play on a validated map and embed it in future recordings.

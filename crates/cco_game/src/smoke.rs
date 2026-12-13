@@ -11,10 +11,40 @@ pub fn install(app: &mut App, playback: bool) {
     ))
     .insert_resource(bevy::winit::WinitSettings::continuous())
     .add_systems(Update, verify.after(command::panel));
-    if !playback {
+    if playback {
+        app.add_systems(Update, review.before(crate::review::drive));
+    } else {
         app.insert_resource(command::Slot("target/acceptance-quick.json".into()))
             .add_systems(Update, play.before(command::panel));
     }
+}
+
+/// Exercise the graphical viewer with real key bindings in the packaged
+/// acceptance match. The resumed result must still match linear playback.
+fn review(
+    game: Res<Match>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    mut stage: Local<u8>,
+    clock: Res<Time<Virtual>>,
+) {
+    keys.reset_all();
+    let tick = game.replay.world().tick();
+    let key = match *stage {
+        0 if tick == 100 => KeyCode::Space,
+        1 => {
+            assert!(clock.is_paused() && tick == 100);
+            KeyCode::ArrowLeft
+        }
+        2 if tick == 99 => KeyCode::ArrowUp,
+        3 => {
+            assert!(clock.is_paused() && tick == 99 && clock.relative_speed() == 2.);
+            println!("REVIEW tick=99 speed=2");
+            KeyCode::Space
+        }
+        _ => return,
+    };
+    keys.press(key);
+    *stage += 1;
 }
 
 /// Supply shortcuts through the same path as a manual skirmish.

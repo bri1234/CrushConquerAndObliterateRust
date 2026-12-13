@@ -10,6 +10,7 @@ mod field;
 mod models;
 mod online;
 mod palette;
+mod review;
 mod smoke;
 mod terrain;
 mod view;
@@ -167,7 +168,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     .init_resource::<command::Slot>()
     .add_systems(
         Startup,
-        (models::setup, view::setup, field::hud, command::setup),
+        (
+            models::setup,
+            view::setup,
+            field::hud,
+            command::setup,
+            review::setup,
+        ),
     )
     .add_systems(FixedUpdate, simulate)
     .add_systems(
@@ -175,6 +182,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (
             online::poll,
             controls::formation_shortcut,
+            review::drive,
             command::panel,
             models::sync,
             controls::input,
@@ -225,6 +233,7 @@ fn simulate(mut game: ResMut<Match>) {
         replay,
         network,
         previous,
+        playback,
         ..
     } = &mut *game;
     previous.clear();
@@ -232,7 +241,7 @@ fn simulate(mut game: ResMut<Match>) {
     let events = if let Some(link) = network {
         link.step(replay)
     } else {
-        if let Some(brain) = &mut opponent.brain {
+        if !*playback && let Some(brain) = &mut opponent.brain {
             brain.think(replay);
         }
         replay.step()

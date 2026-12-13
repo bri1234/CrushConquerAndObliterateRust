@@ -150,6 +150,8 @@ river with Q and protect your headquarters against the red waves.
 | WASD / wheel | Pan / zoom |
 | I | Toggle 30° and 35.26° elevation |
 | Esc | Clear selection |
+| F5 / F8 | Save an offline skirmish / load from setup or pause |
+| F10 | Watch the last local recording from setup |
 | F9 | Save completed ticks to target/last-match.json, replacing the previous recording |
 | F12 | Save target/scene.png, replacing the previous capture |
 
@@ -157,7 +159,9 @@ In an offline skirmish, **F5** saves progress. **F8** in setup or pause
 loads the game paused. Press **Space** to continue. See
 [save and resume](docs/skirmish.md#save-and-resume) for file details.
 
-Replay your saved orders with `cargo run --locked -- target/last-match.json`.
+Open the [replay viewer](docs/review.md) with **F10** from setup. Click the
+timeline to seek, use **Left/Right** to step and **Up/Down** to change
+speed. **Esc** returns to setup. You can also play saved orders with `cargo run --locked -- target/last-match.json`.
 Set CCO_SMOKE to 1 to take an automatic screenshot at frame 150 and close
 after at least 300 frames and the end of playback. The original M1
 [model preview](docs/series9.png) and [alternate projection](docs/isometric.png)

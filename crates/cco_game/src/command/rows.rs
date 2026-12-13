@@ -31,11 +31,7 @@ pub(super) fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             Some(list) => list.rows(),
             None => setup(game, b, us, sound),
         },
-        Phase::Paused if game.playback => vec![
-            Item::label("REPLAY PAUSED", 27., 66., CYAN),
-            Item::button("[Space]   Resume", KeyCode::Space, Intent::Resume),
-            sound,
-        ],
+        Phase::Paused if game.playback => running(game, controls, us, sound),
         Phase::Paused => vec![
             Item::label("PAUSED", 27., 66., CYAN),
             Item::label(
@@ -84,6 +80,8 @@ pub(super) fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 Item::label(
                     if let Some(link) = &game.network {
                         link.archive.as_deref().unwrap_or_default()
+                    } else if game.playback {
+                        "Seek on the timeline or press Space to replay"
                     } else if game.feedback.starts_with("Replay ") {
                         game.feedback.as_str()
                     } else {
@@ -235,6 +233,7 @@ fn setup(game: &Match, b: &Skirmish, us: &Side, sound: Item) -> Vec<Item> {
             Intent::Level,
         ),
         Item::button("[F8]      Load last save", KeyCode::F8, Intent::Load),
+        Item::button("[F10]     Watch last replay", KeyCode::F10, Intent::Watch),
         Item::button("[Enter]   Start skirmish", KeyCode::Enter, Intent::Start),
         Item::button("[H]       Start at half speed", KeyCode::KeyH, Intent::Slow),
         sound,
@@ -381,7 +380,12 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
     ));
     list.push(Item::label(
         if !controls.selected.is_empty() && game.feedback.is_empty() {
-            "Shift+RMB route / H halt".to_string()
+            if game.playback {
+                "Inspecting selection"
+            } else {
+                "Shift+RMB route / H halt"
+            }
+            .to_string()
         } else if game.feedback.is_empty() {
             "Select a friendly unit".to_string()
         } else {
@@ -391,7 +395,7 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
         38.,
         GOLD,
     ));
-    if game.network.is_none() {
+    if game.network.is_none() && !game.playback {
         list.push(Item::button("[Space] Pause", KeyCode::Space, Intent::Pause));
     } else {
         list.push(sound);

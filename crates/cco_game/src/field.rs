@@ -200,7 +200,16 @@ pub fn refresh(
         *last = fog;
     }
     let status = if game.playback {
-        format!("REPLAY   /   TICK {}", w.tick())
+        format!(
+            "REPLAY   /   {}   /   Esc  Exit",
+            if game.replay.finished() {
+                "End"
+            } else if game.phase == crate::Phase::Paused {
+                "Paused"
+            } else {
+                "Playing"
+            }
+        )
     } else if game
         .network
         .as_ref()

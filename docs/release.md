@@ -37,6 +37,11 @@ pause restores that slot and waits for **Space**. See docs/skirmish.md.
 `target/last-match.json`. **F12** captures a frame. Both shortcuts replace
 previous output. Network games keep separate host and guest files.
 
+Press **F10** in setup to watch the latest local F9 recording. Click the
+timeline to seek. **Space** pauses or resumes. **Left/Right** step one
+tick. Hold **Shift** to jump ten seconds. **Up/Down** adjust speed and
+**Esc** returns to setup. See docs/review.md for other recordings.
+
 Press **C** in setup to browse local maps. Use **Page Up**, **Page Down**,
 **1–8** and **Esc**. Select the included synthetic ford or copy converted
 JSON files into local-maps/singleplayer or local-maps/multiplayer. Start

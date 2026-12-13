@@ -66,11 +66,8 @@ pub enum Phase {
 #[derive(Component, Clone, Copy)]
 pub struct Row(usize);
 
-/// Start with an empty overlay on the navigation-only maps.
-pub fn setup(mut commands: Commands, game: Res<Match>) {
-    if game.replay.world().skirmish().is_none() {
-        return;
-    }
+/// Keep rows available when leaving a navigation replay for skirmish setup.
+pub fn setup(mut commands: Commands) {
     for i in 0..17 {
         commands.spawn((
             Row(i),
@@ -114,6 +111,7 @@ enum Intent {
     Pause,
     Save,
     Load,
+    Watch,
     Restart,
     Order(Action),
     Sound,
@@ -183,11 +181,12 @@ pub fn panel(
         &mut BackgroundColor,
     )>,
 ) {
-    if game.replay.world().skirmish().is_none() {
+    if game.playback && keys.just_pressed(KeyCode::Escape) {
+        dispatch(Intent::Restart, &mut game, &mut controls, &mut clock, &slot);
         return;
     }
     let items = rows(&game, &controls);
-    let modal = game.phase != Phase::Running;
+    let modal = game.phase != Phase::Running && !(game.playback && game.phase == Phase::Paused);
     let width = if modal { 452. } else { 232. };
     let x = if modal {
         (window.width() - width) * 0.5
@@ -205,6 +204,7 @@ pub fn panel(
         && keys.just_pressed(KeyCode::F5))
     .then_some(Intent::Save);
     if !modal
+        && game.replay.world().skirmish().is_some()
         && !game.playback
         && let Some(&(_, item)) = PRODUCTS.iter().find(|(key, _)| keys.just_pressed(*key))
     {
@@ -267,6 +267,22 @@ fn dispatch(
 ) {
     match action {
         Intent::Save | Intent::Load => slot.apply(action, game, controls, clock),
+        Intent::Watch => {
+            match crate::review::open(
+                game,
+                controls,
+                std::path::Path::new("target/last-match.json"),
+            ) {
+                Ok(()) => {
+                    clock.set_relative_speed(1.);
+                    clock.unpause();
+                }
+                Err(err) => {
+                    warn!("Replay open failed: {err}");
+                    game.feedback = "Load failed. Save a replay with F9 first.".into();
+                }
+            }
+        }
         Intent::Maps => {
             game.opponent.catalog = if game.opponent.catalog.is_some() {
                 None
@@ -350,8 +366,11 @@ fn dispatch(
             game.phase = Phase::Running;
         }
         Intent::Restart => {
+            clock.unpause();
+            clock.set_relative_speed(1.);
             game.replay = game.opponent.start();
             game.playback = false;
+            game.revision += 1;
             game.phase = Phase::Setup;
             game.previous.clear();
             game.feedback.clear();

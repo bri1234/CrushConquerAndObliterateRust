@@ -154,7 +154,8 @@ pub fn input(
         state.placing = None;
         state.drag = None;
     }
-    if keys.just_pressed(KeyCode::F9)
+    if !game.playback
+        && keys.just_pressed(KeyCode::F9)
         && let Some(data) = game.replay.completed_recording()
     {
         let path = game.network.as_ref().map_or_else(
@@ -180,7 +181,9 @@ pub fn input(
         state.drag = None;
         return;
     };
-    if game.phase != crate::Phase::Running
+    if (game.phase != crate::Phase::Running
+        && !(game.playback && game.phase == crate::Phase::Paused))
+        || (game.playback && crate::review::bounds(&window).contains(cursor))
         || (game.replay.world().skirmish().is_some()
             && crate::command::over_panel(cursor, window.width()))
     {

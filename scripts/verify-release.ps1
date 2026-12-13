@@ -56,6 +56,7 @@ if (!$live.Contains('RESUMED tick=70')) {throw 'Quick save did not resume'}
 if ($live -notmatch 'VERIFIED blue tick=(\d+) hash=([a-f0-9]{16})') {throw 'No live victory'}
 $tick,$hash = $Matches[1],$Matches[2]
 $replay = Complete-CcoCheck (Start-CcoCheck 'replay' 'target/skirmish.json' 'release')
+if (!$replay.Contains('REVIEW tick=99 speed=2')) {throw 'Replay transport failed'}
 if (!$replay.Contains("VERIFIED blue tick=$tick hash=$hash")) {throw 'Playback mismatch'}
 $trace = Complete-CcoCheck (Start-CcoCheck 'headless' 'target/skirmish.json' 'release' 'cco_headless.exe')
 if ($trace -notmatch "(?m)^$tick $hash ") {throw 'Headless mismatch'}
