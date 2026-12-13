@@ -33,6 +33,7 @@ impl Roster {
             Product::Reaper => self.advanced?[2],
             Product::SysTech => self.advanced?[3],
             Product::Glider => self.advanced?[4],
+            Product::Research(_) => return None,
             Product::Lab => self.advanced?[5],
             Product::MacroFactory => self.advanced?[6],
             Product::Seeder => self.advanced?[7],

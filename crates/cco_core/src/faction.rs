@@ -1,6 +1,6 @@
 //! Faction rules. Product roles and player seats are independent of faction identity.
 //! Costs, hit points and five-Hz work durations use integers only.
-use crate::Product;
+use crate::{Product, Upgrade};
 use serde::{Deserialize, Serialize};
 
 /// Stable recording names. Relay is a synthetic integration faction.
@@ -100,6 +100,23 @@ const SEEDER: Blueprint = mobile("Seeder", 25, 7, 9, 2, &[Factory, Lab]);
 const BULWARK: Blueprint = mobile("Bulwark", 110, 26, 48, 8, &[MacroFactory]);
 const RADIATOR: Blueprint = mobile("Radiator", 75, 17, 18, 6, &[MacroFactory, Lab]);
 
+// Research jobs have no footprint and complete at the lab.
+const REFINING: Blueprint = site("Refining", 60, 20, 0, &[Lab, Converter]);
+const AUTOMATION: Blueprint = site(
+    "Automation",
+    85,
+    24,
+    0,
+    &[Lab, Factory, Product::Research(Upgrade::Refining)],
+);
+const OVERHAUL: Blueprint = site(
+    "Overhaul",
+    70,
+    18,
+    0,
+    &[Lab, Depot, Product::Research(Upgrade::Refining)],
+);
+
 /// Original M4 values, including the production sequence used by the script.
 const SERIES9: Rules = Rules {
     name: "Series 9",
@@ -177,6 +194,9 @@ impl Faction {
             Reaper => &REAPER,
             SysTech => &TECH,
             Glider => &GLIDER,
+            Product::Research(Upgrade::Refining) => &REFINING,
+            Product::Research(Upgrade::Automation) => &AUTOMATION,
+            Product::Research(Upgrade::Overhaul) => &OVERHAUL,
             Lab => &LAB,
             MacroFactory => &MACRO,
             Seeder => &SEEDER,

@@ -565,3 +565,37 @@ fn industry_page_and_hotkeys_share_the_placement_path() {
         Some(Product::Lab)
     );
 }
+
+#[test]
+fn lab_orders_show_progress_and_block_repeats() {
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Digit1);
+    for _ in 0..15 {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    app.world_mut()
+        .resource_mut::<Match>()
+        .replay
+        .command(Action::Place(Product::Lab, cco_core::Tile(3, 6)));
+    for _ in 0..16 {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Tab);
+    }
+    press(&mut app, KeyCode::KeyR);
+    for _ in 0..10 {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    let items = rows(
+        app.world().resource::<Match>(),
+        app.world().resource::<Controls>(),
+    );
+    assert!(items.iter().any(|r| r.text.contains("Refining  50%")));
+    press(&mut app, KeyCode::KeyR);
+    assert_eq!(
+        app.world().resource::<Match>().feedback,
+        "Research already queued"
+    );
+}

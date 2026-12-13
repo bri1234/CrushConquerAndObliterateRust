@@ -129,6 +129,13 @@ impl BattleTick<'_> {
                 building.state = BuildingState::Operational;
                 building.site.at
             }
+            ProductionKind::Research(tech) => {
+                side.upgrades.push(tech);
+                side.building(Product::Lab)
+                    .expect("research requires a lab")
+                    .site
+                    .at
+            }
             ProductionKind::Mobile(kind) => {
                 let reserved = battle.reserved();
                 let Some(at) = battle.production_exits(p, item).into_iter().find(|t| {

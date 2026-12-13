@@ -54,6 +54,8 @@ struct SideRecord<'a> {
     sites: Vec<&'a Site>,
     phase: u32,
     cargo: u16,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    upgrades: &'a Vec<crate::Upgrade>,
 }
 
 impl<'a> From<&'a Side> for SideRecord<'a> {
@@ -71,6 +73,7 @@ impl<'a> From<&'a Side> for SideRecord<'a> {
             sites: s.custom_sites().collect(),
             phase: s.phase,
             cargo: s.cargo,
+            upgrades: &s.upgrades,
         }
     }
 }

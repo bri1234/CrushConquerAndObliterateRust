@@ -11,7 +11,7 @@ pub use world::placement::{PlacementError, Site};
 pub use world::skirmish::transport::{Flight, GLIDER_CAPACITY};
 mod replay;
 mod world;
-pub use world::skirmish::{Action, Difficulty, Job, Outcome, Product, Side, Skirmish};
+pub use world::skirmish::{Action, Difficulty, Job, Outcome, Product, Side, Skirmish, Upgrade};
 
 pub use replay::{Error, REPLAY_VERSION, RULESET_VERSION, Replay, SNAPSHOT_VERSION};
 use serde::{Deserialize, Serialize};

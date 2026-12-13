@@ -17,7 +17,7 @@ impl Side {
         let steps = self.lane_steps();
         self.phase = (self.phase + 1) % (4 * steps + 12);
         if self.phase == 2 * steps + 8 {
-            self.cargo = self.stock.min(self.faction.rules().shipment);
+            self.cargo = self.stock.min(self.shipment());
             self.stock -= self.cargo;
             events.push(Event::Loaded(p));
         } else if self.phase == 0 {

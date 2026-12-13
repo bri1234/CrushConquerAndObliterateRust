@@ -1,7 +1,7 @@
 //! Skirmish setup, command palette, pause and post-match report.
 use crate::{Match, arena::Arena, controls::Controls};
 use bevy::prelude::*;
-use cco_core::{Action, Faction, Product, Replay};
+use cco_core::{Action, Faction, Product, Replay, Upgrade};
 mod catalog;
 mod rows;
 mod save;
@@ -178,6 +178,14 @@ const PAGES: &[(&str, &[Shortcut])] = &[
             (KeyCode::KeyN, "N", Product::Seeder),
             (KeyCode::KeyV, "V", Product::Bulwark),
             (KeyCode::KeyY, "Y", Product::Radiator),
+        ],
+    ),
+    (
+        "Research",
+        &[
+            (KeyCode::KeyR, "R", Product::Research(Upgrade::Refining)),
+            (KeyCode::KeyE, "E", Product::Research(Upgrade::Automation)),
+            (KeyCode::KeyO, "O", Product::Research(Upgrade::Overhaul)),
         ],
     ),
 ];

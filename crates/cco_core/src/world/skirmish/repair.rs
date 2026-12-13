@@ -3,7 +3,7 @@ use super::{BattleTick, BuildingState, Product, Tile, UnitKind};
 
 impl BattleTick<'_> {
     /// Repair survivors once per second after simultaneous damage. A depot
-    /// restores two points and a nearby technician one. Only the best applies.
+    /// restores two or four points and a nearby technician one. Only the best applies.
     pub(super) fn service_units(&mut self) {
         let battle = &*self.battle;
         let depots = [0u8, 1].map(|p| {
@@ -28,7 +28,7 @@ impl BattleTick<'_> {
                 let nearest = Tile(at.0.clamp(x, x + 1), at.1.clamp(y, y + 1));
                 at.distance(nearest) <= 3
             }) {
-                2
+                battle.sides[seat].depot_rate()
             } else if techs
                 .iter()
                 .any(|&(id, p, t)| p == unit.owner && id != unit.id && t.distance(at) <= 2)

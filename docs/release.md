@@ -27,6 +27,9 @@ Use **Tab** to see advanced orders. Place a turbine or depot with **5** or
 Build a glider with **9**. Select ground units and right-click a friendly
 glider to board. Select the glider, right-click its destination and press
 **U** to unload on landing. See docs/skirmish.md for capacity and landing rules.
+Press **Tab** to cycle production pages. **J** places the lab and **K**
+the macro factory. **N**, **V** and **Y** train additional units. Research
+refining with **R**, automation with **E** and depot overhaul with **O**.
 During a match **F** cycles compact, line and column formations. Drag to select and right-click to move. **Shift + right click** appends a waypoint. **H** halts a selection. **Q** sends
 combat units to the opposing headquarters. **X** cancels the last purchase.
 Pan with **WASD**, zoom with the wheel and change projection with **I**.

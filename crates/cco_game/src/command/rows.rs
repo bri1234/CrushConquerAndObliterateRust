@@ -274,7 +274,7 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
         for &(key, label, item) in PAGES[page].1 {
             let name = us.faction.product(item).name;
             let state = if us.built(item) {
-                "Built".to_owned()
+                "Done".to_owned()
             } else {
                 us.price(item).to_string()
             };
@@ -283,6 +283,23 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
                 key,
                 Intent::Order(Action::Purchase(item)),
             );
+            if let Product::Research(tech) = item {
+                use cco_core::Upgrade::*;
+                let bonus = match tech {
+                    Refining => "Converter +10 oil",
+                    Automation => "Factories -25% time",
+                    Overhaul => "Depot 2x repair",
+                };
+                let detail = if us.queue.iter().any(|j| j.product == item) {
+                    "Research queued"
+                } else if !us.built(item) {
+                    us.blocked(item).unwrap_or(bonus)
+                } else {
+                    bonus
+                };
+                row.text.push_str(&format!("\n{detail}"));
+                row.height = 46.;
+            }
             row.disabled = us.blocked(item).is_some();
             list.push(row);
         }
@@ -314,6 +331,14 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
         us.queue.front().map_or_else(
             || "Queue empty".into(),
             |j| {
+                if let Product::Research(_) = j.product {
+                    let total = us.duration(j.product);
+                    return format!(
+                        "{}  {}%",
+                        us.faction.product(j.product).name,
+                        100 * (total - j.remaining) / total
+                    );
+                }
                 format!(
                     "{}x {}  {:.1}s",
                     us.queue.len(),

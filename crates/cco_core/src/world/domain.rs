@@ -131,6 +131,7 @@ impl From<BuildingKind> for Product {
 pub(super) enum ProductionKind {
     Mobile(UnitKind),
     Structure(BuildingKind),
+    Research(super::skirmish::Upgrade),
 }
 
 impl Product {
@@ -138,6 +139,7 @@ impl Product {
     pub(super) fn kind(self) -> ProductionKind {
         use ProductionKind::{Mobile, Structure};
         match self {
+            Self::Research(tech) => ProductionKind::Research(tech),
             Self::Scout => Mobile(UnitKind::Scout),
             Self::Striker => Mobile(UnitKind::Striker),
             Self::Reaper => Mobile(UnitKind::Reaper),

@@ -39,6 +39,15 @@ impl Difficulty {
     }
 }
 
+/// Permanent, team-local improvements. Research occupies the ordinary FIFO.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Upgrade {
+    Refining,
+    Automation,
+    Overhaul,
+}
+
 /// Products share one FIFO per faction.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
@@ -57,6 +66,7 @@ pub enum Product {
     Seeder,
     Bulwark,
     Radiator,
+    Research(Upgrade),
 }
 
 impl Product {
@@ -133,6 +143,7 @@ pub struct Side {
     pub hq: u16,
     pub queue: VecDeque<Job>,
     buildings: Vec<Building>,
+    pub(super) upgrades: Vec<Upgrade>,
     pub(super) phase: u32,
     pub cargo: u16,
 }
@@ -148,6 +159,7 @@ impl Default for Side {
             hq: 150,
             queue: VecDeque::new(),
             buildings: vec![],
+            upgrades: vec![],
             phase: 0,
             cargo: 0,
         }
@@ -184,15 +196,50 @@ impl Side {
     pub fn duration(&self, item: Product) -> u16 {
         let spec = self.faction.product(item);
         let ticks = (spec.ticks * self.skill.unwrap_or_default().settings().2).div_ceil(100);
-        if spec.size == 0 && self.built(Product::Turbine) {
+        if !matches!(item.kind(), ProductionKind::Mobile(_)) {
+            return ticks;
+        }
+        let ticks = if self.built(Product::Turbine) {
             (ticks * 4).div_ceil(5)
+        } else {
+            ticks
+        };
+        if self.upgraded(Upgrade::Automation) {
+            (ticks * 3).div_ceil(4)
         } else {
             ticks
         }
     }
 
-    /// Completed structures alone satisfy a dependency.
+    /// The lab's unlocks are permanent and never shared by opposing players.
+    pub fn upgraded(&self, tech: Upgrade) -> bool {
+        self.upgrades.contains(&tech)
+    }
+
+    /// Maximum amount collected on the next visit, independent of cargo already aboard.
+    pub fn shipment(&self) -> u16 {
+        self.faction.rules().shipment
+            + if self.upgraded(Upgrade::Refining) {
+                10
+            } else {
+                0
+            }
+    }
+
+    /// Health restored per service pulse in range of an operational depot.
+    pub fn depot_rate(&self) -> u8 {
+        if self.upgraded(Upgrade::Overhaul) {
+            4
+        } else {
+            2
+        }
+    }
+
+    /// Only completed structures and research satisfy a dependency.
     pub fn built(&self, item: Product) -> bool {
+        if let Product::Research(tech) = item {
+            return self.upgraded(tech);
+        }
         self.building(item)
             .is_some_and(|b| b.state == BuildingState::Operational)
     }
@@ -212,6 +259,14 @@ impl Side {
         if item.advanced() && self.faction == Faction::Relay {
             return Some("Unavailable for Relay");
         }
+        if let Product::Research(tech) = item {
+            if self.upgraded(tech) {
+                return Some("Already researched");
+            }
+            if self.queue.iter().any(|job| job.product == item) {
+                return Some("Research already queued");
+            }
+        }
         if self.building(item).is_some() {
             return Some("Site already ordered");
         }
@@ -220,6 +275,7 @@ impl Side {
                 Product::Factory => "Build site 2 first",
                 Product::Turbine => "Build a turbine first",
                 Product::Depot => "Build a depot first",
+                Product::Research(_) => "Research refining first",
                 Product::Lab => "Build a lab first",
                 Product::MacroFactory => "Build a macro factory",
                 _ => "Build site 1 first",
@@ -375,5 +431,11 @@ mod tests {
             [Some(10), Some(3), None]
         );
         assert_eq!(world.unit_kind(3), None);
+        world.battle.as_mut().unwrap().sides[0]
+            .upgrades
+            .push(Upgrade::Overhaul);
+        world.units[0].health = Health(3);
+        world.battle_view().unwrap().service_units();
+        assert_eq!(world.health(1), Some(7));
     }
 }

@@ -495,3 +495,23 @@ fn imported_layout_and_resolved_document_can_join_each_other() {
     assert!(p.blue.world().skirmish().unwrap().sides[1].delivered > 0);
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
 }
+
+#[test]
+fn remote_lab_research_is_local_to_the_guest() {
+    use cco_core::Upgrade::Refining;
+    let mut p = Pair::running();
+    for (action, ticks) in [
+        (Action::Purchase(Product::Converter), 20),
+        (Action::Place(Product::Lab, Tile(19, 16)), 21),
+        (Action::Purchase(Product::Research(Refining)), 26),
+    ] {
+        assert!(p.guest.queue(&[Intent::Action(action)]));
+        for _ in 0..ticks {
+            p.advance();
+        }
+    }
+    let [blue, red] = &p.blue.world().skirmish().unwrap().sides;
+    assert!(!blue.upgraded(Refining) && red.upgraded(Refining));
+    assert_eq!(p.blue.state_hash(), p.red.state_hash());
+    assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
+}

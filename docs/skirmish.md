@@ -139,6 +139,28 @@ factory. The two heavy units use the macro factory perimeter. A blocked
 exit stalls the prepaid order until a free tile becomes available.
 Play `fixtures/industry.json` to see all five additions.
 
+## Lab research
+
+Build the lab with **J**, then press **Tab** until Research appears.
+Each improvement occupies the common queue. A disabled button reports
+its first missing requirement. The queue shows research progress as a
+percentage. **X** cancels the last order and returns its full price.
+The lab accepts each technology once per team. The dependency check is
+shared by the preview, recorded orders and both network seats.
+
+| Key | Research | Requires | Credits | Ticks | Improvement |
+| --- | --- | --- | ---: | ---: | --- |
+| R | Refining | Lab and converter | 60 | 20 | Up to 50 oil per shipment instead of 40 |
+| E | Automation | Refining and factory | 85 | 24 | 25% shorter training time at both factories |
+| O | Overhaul | Refining and depot | 70 | 18 | Four HP per depot service pulse instead of two |
+
+These provisional bonuses start at completion. Existing cargo and
+previously paid jobs retain their original quantities and timings.
+Automation applies after the turbine modifier. Each stage rounds up
+to a whole tick. Construction and research receive neither speed bonus.
+The current bots continue to use their existing production plans.
+See `fixtures/research.json` for a complete progression.
+
 ## Save and resume
 
 Press **F5** during an offline skirmish or use **Save game** in the
