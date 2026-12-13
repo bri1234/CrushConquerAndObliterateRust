@@ -81,6 +81,7 @@ pub fn navigate(
 }
 
 /// Save a comparison frame on request or during an unattended smoke test.
+#[allow(clippy::too_many_arguments)]
 pub fn capture(
     mut commands: Commands,
     game: Res<crate::Match>,
@@ -89,6 +90,7 @@ pub fn capture(
     mut exit: MessageWriter<AppExit>,
     time: Res<Time<Real>>,
     mut total: Local<f32>,
+    mut milestones: Local<(bool, u32)>,
 ) {
     *frames += 1;
     let smoke = std::env::var_os("CCO_SMOKE").is_some();
@@ -105,6 +107,25 @@ pub fn capture(
             "Mean frame time over 150 frames: {} ms",
             *total * 1000. / 150.
         );
+    }
+    if smoke && game.playback && game.replay.world().skirmish().is_some() {
+        if game.replay.world().tick() >= 100 && !milestones.0 {
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk("target/basin.png"));
+            milestones.0 = true;
+        }
+        if game.phase == crate::Phase::Results {
+            milestones.1 += 1;
+            if milestones.1 == 5 {
+                commands
+                    .spawn(Screenshot::primary_window())
+                    .observe(save_to_disk("target/result.png"));
+            }
+            if milestones.1 < 90 {
+                return;
+            }
+        }
     }
     if smoke && *frames >= 300 && (!game.playback || game.replay.finished()) {
         exit.write(AppExit::Success);

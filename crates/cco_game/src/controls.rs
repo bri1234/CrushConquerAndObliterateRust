@@ -16,6 +16,20 @@ pub struct Controls {
     destination: Option<Tile>,
 }
 
+impl Controls {
+    /// Start a skirmish overlooking the friendly headquarters.
+    pub fn new(skirmish: bool) -> Self {
+        Self {
+            center: if skirmish {
+                Vec3::new(-5., 0., 0.)
+            } else {
+                Vec3::ZERO
+            },
+            ..default()
+        }
+    }
+}
+
 /// Map a logical cursor position inside the minimap back to a world tile.
 fn minimap(cursor: Vec2, height: f32) -> Option<Tile> {
     let p = cursor - Vec2::new(field::PAD, height - field::PAD - field::RADAR);
@@ -57,6 +71,9 @@ pub fn input(
     mut marquee: Single<&mut Node, With<Marquee>>,
     mut gizmos: Gizmos,
 ) {
+    state
+        .selected
+        .retain(|id| game.replay.world().health(*id).is_some());
     let (cam, transform) = *camera;
     let mut points = vec![];
     for unit in game.replay.world().contacts(0).filter(|u| u.owner == 0) {
@@ -89,8 +106,14 @@ pub fn input(
         && let Some(data) = game.replay.completed_recording()
     {
         match std::fs::write("target/last-match.json", data) {
-            Ok(()) => info!("Saved target/last-match.json"),
-            Err(err) => error!("Could not save replay: {err}"),
+            Ok(()) => {
+                game.feedback = "Replay saved".into();
+                info!("Saved target/last-match.json");
+            }
+            Err(err) => {
+                game.feedback = "Replay save failed".into();
+                error!("Could not save replay: {err}");
+            }
         }
     }
     marquee.display = Display::None;
@@ -98,6 +121,13 @@ pub fn input(
         state.drag = None;
         return;
     };
+    if game.phase != crate::Phase::Running
+        || (game.replay.world().skirmish().is_some()
+            && crate::command::over_panel(cursor, window.width()))
+    {
+        state.drag = None;
+        return;
+    }
     let radar = minimap(cursor, window.height());
     let ground = cam
         .viewport_to_world(transform, cursor)
@@ -150,6 +180,7 @@ pub fn input(
         && let Some(t) = radar.or(ground)
     {
         game.replay.move_group(&state.selected, t);
+        game.feedback = format!("Moving to {}, {}", t.0, t.1);
         state.destination = Some(t);
     }
     if let Some(t) = state.destination

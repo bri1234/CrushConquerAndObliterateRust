@@ -11,6 +11,9 @@ use cco_core::{Fog, SIDE, Terrain, Tile, World};
 pub const RADAR: f32 = 168.;
 pub const PAD: f32 = 18.;
 
+#[derive(Component)]
+pub struct Status;
+
 /// Material texture for the horizontal plane.
 #[derive(Resource)]
 pub struct Ground(pub Handle<Image>);
@@ -71,6 +74,7 @@ pub fn hud(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
             ..default()
         },
         BackgroundColor(Color::srgba(0.025, 0.055, 0.075, 0.92)),
+        Status,
         Text::new(""),
         TextColor(Color::srgb(0.73, 0.94, 1.)),
         TextFont {
@@ -178,7 +182,7 @@ pub fn refresh(
     radar: Res<Radar>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Vec<Fog>>,
-    mut label: Single<&mut Text>,
+    mut label: Single<&mut Text, With<Status>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) {
     let w = game.replay.world();
@@ -191,6 +195,12 @@ pub fn refresh(
     }
     let status = if game.playback {
         format!("REPLAY   /   TICK {}", w.tick())
+    } else if w.skirmish().is_some() {
+        format!(
+            "THE BASIN   /   {:02}:{:02}    WASD  Pan    RMB  Move",
+            w.tick() / 300,
+            w.tick() / 5 % 60
+        )
     } else {
         format!(
             "SERIES 9    /    {} SELECTED    /    Drag to select     Right click to move     WASD to pan",
@@ -267,7 +277,10 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image) {
     for base in w.map().unwrap().bases() {
         let half = base.size / 2;
         let t = Tile(base.at.0 + half, base.at.1 + half);
-        if w.fog(0, t) == Fog::Visible {
+        if w.fog(0, t) == Fog::Visible
+            && w.skirmish()
+                .is_none_or(|b| b.sides[base.owner as usize].hq > 0)
+        {
             dot(
                 t,
                 3,
@@ -277,6 +290,30 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image) {
                     [255, 65, 41]
                 },
             );
+        }
+    }
+    if let Some(battle) = w.skirmish() {
+        for p in 0..=1 {
+            let side = &battle.sides[p as usize];
+            let color = if p == 0 {
+                [30, 190, 255]
+            } else {
+                [255, 65, 41]
+            };
+            for (product, built) in [
+                (cco_core::Product::Converter, side.converter),
+                (cco_core::Product::Factory, side.factory),
+            ] {
+                let t = product.pad(p).unwrap();
+                if built && w.fog(0, t) == Fog::Visible {
+                    dot(t, 3, color);
+                }
+            }
+            if let Some(t) = side.tanker(p)
+                && w.fog(0, t) == Fog::Visible
+            {
+                dot(t, 2, color);
+            }
         }
     }
     for u in w.contacts(0) {

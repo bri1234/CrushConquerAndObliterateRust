@@ -1,0 +1,71 @@
+# M4 play guide and simulation rules
+
+The Basin is a symmetric, local Series 9 match. Blue is human controlled.
+Red follows a fixed schedule. The [map](../crates/cco_core/src/world/basin.json)
+and [example recording](../fixtures/basin.json) are original test content.
+No installation or data from another game is used.
+
+## First match
+
+Run `cargo run --locked`. Select **Start skirmish** or press H to learn at half
+speed. Each side starts with one scout, 240 credits and 150 HQ integrity.
+At normal speed there are five simulation ticks per second. Space pauses.
+Use the command panel or its numbered shortcuts.
+
+| Product | Cost | Ticks | Requirement |
+| --- | ---: | ---: | --- |
+| 1 Converter | 80 | 15 | One per player |
+| 2 Factory | 100 | 20 | Completed converter |
+| 3 Scout | 30 | 8 | Completed factory |
+| 4 Striker | 60 | 15 | Completed factory |
+
+The cyan squares are reserved building pads. The active site is amber.
+Construction is automatic on the corresponding pad. Orders share a prepaid
+six-slot FIFO. X cancels the last entry, including an active job when it is
+the only entry, and returns its entire cost. A full factory perimeter pauses
+deployment until a unit moves away. The panel shows the head of the queue,
+its remaining time in normal-speed seconds and the total order count.
+
+A converter starts an automatic tanker. It drives on an exclusive service
+lane, waits at the deposit, loads up to 40 units at phase 12 of a 20-tick
+cycle, then docks at the converter and credits the cargo on phase zero.
+Each field starts with 2,400 units. There is no passive income.
+
+Advance with Q or select a smaller group and right-click a tile. Units
+automatically engage the nearest opponent within three Manhattan steps,
+breaking ties by ID. With no nearby mobile opponent, they attack the
+opposing HQ within four steps of its center. Every five ticks simultaneous
+damage resolves. Scouts have 10 health and deal 2 damage. Strikers have 24
+health and deal 5. Only mobile combat units and headquarters take damage in
+this milestone. Tankers, converters and factories are dedicated economic
+actors. Free construction placement and manual tanker assignments are deferred.
+
+Red begins at tick 40. Every ten ticks it checks whether to build its
+converter, factory or another striker. Every 140 ticks it sends its force
+toward Blue. Both commanders use the same pricing and queue rules. Destroy
+the opposing HQ to win. At 1,800 ticks remaining HQ integrity decides the
+match. Equal values produce a draw, including simultaneous destruction.
+
+## Verification and limits
+
+F9 writes completed commands to target/last-match.json. Play the recording
+with `cargo run --locked -- target/last-match.json` or compare it using
+`cargo run --locked -p cco_headless -- target/last-match.json`. A partial
+recording stops at its saved tick. Script actions are derived internally.
+Skirmish saves validate the complete bounded simulation prefix on restore.
+
+The example wins at tick 210 with 60 and 40 credits, 360 and 280 delivered,
+and 35 and 0 HQ integrity respectively. Its final state hash is
+`b865322b351b758a`. The UI test drives the same purchases and assault through
+the command keys, checks pause and restart, and verifies playback. The
+rendered trace was compared with the headless process for every tick.
+The automated graphical smoke mode uses a 100 ms frame step for skirmish
+playback and captures target/basin.png and target/result.png.
+
+![End of the reference match](result.png)
+
+The four additional GLBs come from the supplied Series9 exports. Audio
+uses temporary synthesized tones. Impact lines and expanding rings are
+temporary event effects. The fixed pads, short timings and synthetic economy
+are tuned for this vertical slice. Navigation sandbox and M2 recordings
+remain available independently.

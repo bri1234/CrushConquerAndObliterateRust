@@ -1,0 +1,128 @@
+//! Short presentation cues derived exclusively from authoritative events.
+use crate::{Match, Phase, field::position};
+use bevy::prelude::*;
+use cco_core::{Event, Fog, Product, Tile};
+use std::time::Duration;
+
+/// An impact trace or expanding ring with a remaining lifetime in seconds.
+pub struct Flash(Tile, Tile, f32);
+
+/// Play one short synthesized placeholder tone per event batch.
+pub fn show(
+    mut game: ResMut<Match>,
+    mut commands: Commands,
+    mut tones: ResMut<Assets<Pitch>>,
+    time: Res<Time>,
+    mut flashes: Local<Vec<Flash>>,
+    mut gizmos: Gizmos,
+) {
+    let mut tone = None;
+    for event in std::mem::take(&mut game.events) {
+        match event {
+            Event::Ordered(0, item) => {
+                game.feedback = format!("{item:?} queued");
+                tone = Some(480.);
+            }
+            Event::Cancelled(0, item) => {
+                game.feedback = format!("Refund +{}", item.cost());
+                tone = Some(320.);
+            }
+            Event::Ready(0, item, t) => {
+                game.feedback = format!("{item:?} ready");
+                tone = Some(740.);
+                flashes.push(Flash(t, t, 0.3));
+            }
+            Event::Delivered(0, n) => {
+                tone = Some(560.);
+                game.feedback = format!("Delivery +{n}");
+            }
+            Event::Impact(a, b)
+                if game.replay.world().fog(0, a) == Fog::Visible
+                    && game.replay.world().fog(0, b) == Fog::Visible =>
+            {
+                flashes.push(Flash(a, b, 0.16));
+                tone = Some(126.);
+            }
+            Event::Blast(t) if game.replay.world().fog(0, t) == Fog::Visible => {
+                flashes.push(Flash(t, t, 0.3));
+                tone = Some(83.);
+            }
+            Event::Rejected { player: 0, .. } => game.feedback = "Order rejected".into(),
+            Event::Finished(_) => tone = Some(660.),
+            _ => {}
+        }
+    }
+    if let Some(hz) = tone
+        && !game.muted
+    {
+        commands.spawn((
+            AudioPlayer(tones.add(Pitch::new(hz, Duration::from_millis(70)))),
+            PlaybackSettings::DESPAWN.with_volume(bevy::audio::Volume::Linear(0.08)),
+        ));
+    }
+    if game.phase == Phase::Setup {
+        flashes.clear();
+        return;
+    }
+    let world = game.replay.world();
+    if let Some(b) = world.skirmish() {
+        for (item, built) in [
+            (Product::Converter, b.sides[0].converter),
+            (Product::Factory, b.sides[0].factory),
+        ] {
+            if !built {
+                let t = item.pad(0).unwrap();
+                let center = position(t) + Vec3::new(0.5, 0.05, 0.5);
+                let active = b.sides[0].queue.front().is_some_and(|j| j.product == item);
+                gizmos.cube(
+                    Transform::from_translation(center).with_scale(Vec3::new(1.95, 0.03, 1.95)),
+                    if active {
+                        Color::srgb(1., 0.77, 0.2)
+                    } else {
+                        Color::srgb(0.14, 0.9, 1.)
+                    },
+                );
+            }
+        }
+        for u in world.contacts(0) {
+            let ratio = world.health(u.id).unwrap_or_default() as f32
+                / if b.striker(u.id) { 24. } else { 10. };
+            if ratio < 1. {
+                let start = position(u.at) + Vec3::Y * 1.1;
+                let half = Vec3::new(0.27, 0., -0.27);
+                gizmos.line(start - half, start + half, Color::BLACK);
+                gizmos.line(
+                    start - half,
+                    start - half + half * 2. * ratio,
+                    Color::srgb(1. - ratio, ratio, 0.16),
+                );
+            }
+        }
+    }
+    flashes.retain_mut(|Flash(a, b, left)| {
+        if world.fog(0, *a) != Fog::Visible || world.fog(0, *b) != Fog::Visible {
+            return false;
+        }
+        let color = Color::srgb(1., 0.6, 0.12);
+        if a == b {
+            gizmos.circle(
+                Isometry3d::new(
+                    position(*a) + Vec3::Y * 0.2,
+                    Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+                ),
+                (0.31 - *left) * 4.,
+                color,
+            );
+        } else {
+            gizmos.line(
+                position(*a) + Vec3::Y * 0.6,
+                position(*b) + Vec3::Y * 0.6,
+                color,
+            );
+        }
+        if game.phase != Phase::Paused {
+            *left -= time.delta_secs();
+        }
+        *left > 0.
+    });
+}

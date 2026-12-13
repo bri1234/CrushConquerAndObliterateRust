@@ -1,15 +1,22 @@
 //! Interactive Series 9 battlefield and deterministic recording playback.
+mod command;
 mod controls;
+mod effects;
 mod field;
 mod view;
 use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
-use cco_core::{Contact, Fog, Replay, Tile};
+use cco_core::{Contact, Event, Fog, Product, Replay, Tile};
+use command::Phase;
 
 /// Run a live match, or open a navigation recording passed on the command line.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let (replay, playback) = match args.next() {
         None => (
+            Replay::parse(include_bytes!("../../../fixtures/basin.json"))?.into_live(),
+            false,
+        ),
+        Some(flag) if flag == "--sandbox" => (
             Replay::parse(include_bytes!("../../../fixtures/crossing.json"))?.into_live(),
             false,
         ),
@@ -38,6 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if replay.world().map().is_none() {
         return Err("expected a navigation recording".into());
     }
+    let skirmish = replay.world().skirmish().is_some();
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.026, 0.043, 0.065)));
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
@@ -49,24 +57,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }))
     .insert_resource(Time::<Fixed>::from_hz(5.))
     .insert_resource(Match {
+        phase: if skirmish && !playback {
+            Phase::Setup
+        } else {
+            Phase::Running
+        },
+        feedback: String::new(),
+        events: vec![],
+        muted: false,
         replay,
         playback,
         previous: vec![],
     })
-    .init_resource::<controls::Controls>()
-    .add_systems(Startup, (setup, view::setup, field::hud))
+    .insert_resource(controls::Controls::new(skirmish))
+    .add_systems(Startup, (setup, view::setup, field::hud, command::setup))
     .add_systems(FixedUpdate, simulate)
     .add_systems(
         Update,
         (
+            command::panel,
             sync,
             controls::input,
             view::navigate,
             field::refresh,
+            effects::show,
             view::capture,
         )
             .chain(),
     );
+    if playback && std::env::var_os("CCO_SMOKE").is_some() && skirmish {
+        app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(100),
+        ));
+    }
     app.run();
     Ok(())
 }
@@ -77,14 +100,22 @@ struct Match {
     replay: Replay,
     playback: bool,
     previous: Vec<Contact>,
+    phase: Phase,
+    feedback: String,
+    events: Vec<Event>,
+    muted: bool,
 }
 
 /// Advance exactly one logical tick, independent of render frequency.
 fn simulate(mut game: ResMut<Match>) {
+    if game.phase != Phase::Running || game.replay.finished() {
+        return;
+    }
     game.previous = game.replay.world().contacts(0).collect();
-    if let Some(events) = game.replay.step()
-        && game.playback
-    {
+    let Some(events) = game.replay.step() else {
+        return;
+    };
+    if game.playback {
         println!(
             "{} {:016x} {:?}",
             game.replay.world().tick(),
@@ -92,103 +123,192 @@ fn simulate(mut game: ResMut<Match>) {
             events
         );
     }
-}
-
-/// A stable reference to a model or static base center.
-#[derive(Component)]
-enum Actor {
-    Scout(u32),
-    Base(Tile),
-}
-
-/// Keep the root hidden unless current sight permits drawing its model and shadow.
-fn sync(
-    game: Res<Match>,
-    clock: Res<Time<Fixed>>,
-    mut models: Query<(&Actor, &mut Transform, &mut Visibility)>,
-) {
-    let world = game.replay.world();
-    for (actor, mut transform, mut visibility) in &mut models {
-        *visibility = Visibility::Hidden;
-        match *actor {
-            Actor::Base(t) if world.fog(0, t) == Fog::Visible => {
-                *visibility = Visibility::Inherited
-            }
-            Actor::Scout(id) => {
-                let Some(contact) = world.contacts(0).find(|u| u.id == id) else {
-                    continue;
-                };
-                let to = field::position(contact.at);
-                let from = game
-                    .previous
-                    .iter()
-                    .find(|u| u.id == id)
-                    .map_or(to, |u| field::position(u.at));
-                transform.translation = from.lerp(to, clock.overstep_fraction());
-                if from != to {
-                    transform.look_to(to - from, Vec3::Y);
-                }
-                *visibility = Visibility::Inherited;
-            }
-            _ => {}
-        }
+    game.events.extend(events);
+    if game
+        .replay
+        .world()
+        .skirmish()
+        .is_some_and(|s| s.result.is_some())
+    {
+        game.phase = Phase::Results;
     }
 }
 
-/// Visual overrides for a single model instance.
+/// A stable visual identity independent of Bevy entity allocation.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+enum Actor {
+    Scout(u32),
+    Base(Tile),
+    Site(u8, Product),
+    Tanker(u8),
+}
+
+/// Team material and optional loop attached when the GLB hierarchy arrives.
 #[derive(Component)]
 struct Model {
     paint: Handle<StandardMaterial>,
     animation: Option<(Handle<AnimationGraph>, AnimationNodeIndex)>,
 }
 
-/// Spawn all roots hidden until the first visibility update.
+/// Model templates shared by all visual instances.
+#[derive(Resource)]
+struct Fleet {
+    paints: [Handle<StandardMaterial>; 2],
+    loops: [(Handle<AnimationGraph>, AnimationNodeIndex); 3],
+}
+
+/// Cache animation graphs and team colors once at startup.
 fn setup(
     mut commands: Commands,
-    game: Res<Match>,
     server: Res<AssetServer>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
-    let map = game.replay.world().map().unwrap();
     let paints = [Color::srgb(0.01, 0.65, 1.), Color::srgb(1., 0.12, 0.025)]
         .map(|color| materials.add(color));
-    let path = "series9/spaehroboter.glb";
-    let (graph, index) =
-        AnimationGraph::from_clip(server.load(GltfAssetLabel::Animation(0).from_asset(path)));
-    let animation = Some((graphs.add(graph), index));
-    for (i, s) in map.spawns().iter().enumerate() {
-        commands
-            .spawn((
-                WorldAssetRoot(server.load(GltfAssetLabel::Scene(0).from_asset(path))),
-                Transform::from_translation(field::position(s.at)).with_scale(Vec3::splat(0.59)),
-                Model {
-                    paint: paints[s.owner as usize].clone(),
-                    animation: animation.clone(),
-                },
-                Actor::Scout(i as u32 + 1),
-                Visibility::Hidden,
-            ))
-            .observe(configure);
-    }
-    for base in map.bases() {
-        let center =
-            field::position(base.at) + Vec3::new(1., 0., 1.) * ((base.size as f32 - 1.) * 0.5);
-        let half = base.size / 2;
+    let loops = ["spaehroboter", "angriffsroboter", "tankeroid"].map(|name| {
+        let (graph, index) = AnimationGraph::from_clip(
+            server.load(GltfAssetLabel::Animation(0).from_asset(format!("series9/{name}.glb"))),
+        );
+        (graphs.add(graph), index)
+    });
+    commands.insert_resource(Fleet { paints, loops });
+}
+
+/// Create visible roots as contacts appear. Remove stale models and their shadows.
+fn sync(
+    mut commands: Commands,
+    game: Res<Match>,
+    clock: Res<Time<Fixed>>,
+    fleet: Res<Fleet>,
+    server: Res<AssetServer>,
+    mut models: Query<(Entity, &Actor, &mut Transform)>,
+) {
+    let world = game.replay.world();
+    let battle = world.skirmish();
+    let mut active = vec![];
+    let mut draw = |actor: Actor,
+                    owner: u8,
+                    name: &str,
+                    animation: Option<usize>,
+                    position: Vec3,
+                    scale: f32,
+                    direction: Vec3| {
+        active.push(actor);
+        if let Some((_, _, mut t)) = models.iter_mut().find(|(_, a, _)| **a == actor) {
+            t.translation = position;
+            if direction != Vec3::ZERO {
+                t.look_to(direction, Vec3::Y);
+            }
+            return;
+        }
+        let mut transform = Transform::from_translation(position).with_scale(Vec3::splat(scale));
+        if direction != Vec3::ZERO {
+            transform.look_to(direction, Vec3::Y);
+        }
         commands
             .spawn((
                 WorldAssetRoot(
-                    server.load(GltfAssetLabel::Scene(0).from_asset("series9/rechenzentrum.glb")),
+                    server.load(GltfAssetLabel::Scene(0).from_asset(format!("series9/{name}.glb"))),
                 ),
-                Transform::from_translation(center).with_scale(Vec3::splat(base.size as f32 / 4.4)),
+                transform,
                 Model {
-                    paint: paints[base.owner as usize].clone(),
-                    animation: None,
+                    paint: fleet.paints[owner as usize].clone(),
+                    animation: animation.map(|i| fleet.loops[i].clone()),
                 },
-                Actor::Base(Tile(base.at.0 + half, base.at.1 + half)),
-                Visibility::Hidden,
+                actor,
             ))
             .observe(configure);
+    };
+    for unit in world.contacts(0) {
+        let to = field::position(unit.at);
+        let from = game
+            .previous
+            .iter()
+            .find(|u| u.id == unit.id)
+            .map_or(to, |u| field::position(u.at));
+        let striker = battle.is_some_and(|b| b.striker(unit.id));
+        let alpha = if game.phase == Phase::Running && !game.replay.finished() {
+            clock.overstep_fraction()
+        } else {
+            1.
+        };
+        draw(
+            Actor::Scout(unit.id),
+            unit.owner,
+            if striker {
+                "angriffsroboter"
+            } else {
+                "spaehroboter"
+            },
+            Some(usize::from(striker)),
+            from.lerp(to, alpha),
+            if striker { 0.52 } else { 0.59 },
+            to - from,
+        );
+    }
+    for base in world.map().unwrap().bases() {
+        let half = base.size / 2;
+        let t = Tile(base.at.0 + half, base.at.1 + half);
+        if world.fog(0, t) == Fog::Visible
+            && battle.is_none_or(|b| b.sides[base.owner as usize].hq > 0)
+        {
+            let center =
+                field::position(base.at) + Vec3::new(1., 0., 1.) * ((base.size as f32 - 1.) * 0.5);
+            draw(
+                Actor::Base(t),
+                base.owner,
+                "rechenzentrum",
+                None,
+                center,
+                base.size as f32 / 4.4,
+                Vec3::ZERO,
+            );
+        }
+    }
+    if let Some(b) = battle {
+        for p in 0..=1 {
+            let side = &b.sides[p as usize];
+            for (item, built, name) in [
+                (Product::Converter, side.converter, "energiekonverter"),
+                (Product::Factory, side.factory, "mikroboterfabrik"),
+            ] {
+                let t = item.pad(p).unwrap();
+                if built && world.fog(0, t) == Fog::Visible {
+                    draw(
+                        Actor::Site(p, item),
+                        p,
+                        name,
+                        None,
+                        field::position(t) + Vec3::new(0.5, 0., 0.5),
+                        0.49,
+                        Vec3::ZERO,
+                    );
+                }
+            }
+            if let Some(t) = side.tanker(p)
+                && world.fog(0, t) == Fog::Visible
+            {
+                draw(
+                    Actor::Tanker(p),
+                    p,
+                    "tankeroid",
+                    Some(2),
+                    field::position(t),
+                    0.48,
+                    if (p == 0) == (side.cargo == 0) {
+                        Vec3::NEG_X
+                    } else {
+                        Vec3::X
+                    },
+                );
+            }
+        }
+    }
+    for (entity, actor, _) in &models {
+        if !active.contains(actor) {
+            commands.entity(entity).despawn();
+        }
     }
 }
 
@@ -255,6 +375,10 @@ mod tests {
                     replay: Replay::parse(recording).unwrap(),
                     previous: vec![],
                     playback: false,
+                    phase: Phase::Running,
+                    feedback: String::new(),
+                    events: vec![],
+                    muted: true,
                 })
                 .init_resource::<Trace>()
                 .add_systems(

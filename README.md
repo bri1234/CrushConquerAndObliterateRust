@@ -1,10 +1,10 @@
 # CrushConquerAndObliterate Rust
 
-Interactive Series 9 navigation prototype. See the [roadmap](RUST_IMPLEMENTATION_PLAN.md),
+Playable Series 9 mirror skirmish. Start with the [Basin guide](docs/skirmish.md). See the [roadmap](RUST_IMPLEMENTATION_PLAN.md),
 [migration baseline](docs/baseline.md), [simulation contract](docs/simulation.md)
 and [map format and navigation rules](docs/navigation.md).
 
-![The crossing with a blue scout group and the tactical map](docs/crossing.png)
+![Blue base with converter, tanker and factory](docs/basin.png)
 
 ## Run
 
@@ -13,19 +13,28 @@ Rust 1.100.1 MSVC and Bevy 0.20.1. Run these commands from the workspace root.
 
 ~~~powershell
 cargo run --locked
-cargo run --locked -- --seed 123
-cargo run --locked -- fixtures/crossing.json
+cargo run --locked -- fixtures/basin.json
+cargo run --locked -p cco_headless -- fixtures/basin.json
 ~~~
 
-The first command opens the hand-built map with four controllable blue scouts.
-The second generates a new battlefield. The third plays a 35-tick recording
-of the river crossing. Red units are stationary in the example. There is no
-combat, economy or AI in this interactive milestone. The game loads the
-project's own Series 9 GLBs and generates terrain textures in memory.
+The first command opens the setup screen. Press Enter to play, or H for
+half speed. The other commands play a complete example match with or
+without graphics. The Series 9 models and procedural terrain are local.
+
+Build the converter with 1. Once it is ready, build the factory with 2.
+Press 4 to train strikers as credits arrive. Send a group across the
+river with Q and protect your headquarters against the red waves.
 
 | Input | Action |
 | --- | --- |
-| Click or drag with the left mouse button | Select a scout or group |
+| 1 / 2 | Build converter / factory on the fixed pads |
+| 3 / 4 | Produce scout / striker |
+| X | Cancel the newest order with a full refund |
+| Q | Order all combat units toward the enemy HQ |
+| Space | Pause or resume |
+| M | Toggle synthesized sound in setup or pause |
+| Enter on results | Return to setup for a new game |
+| Click or drag with the left mouse button | Select a unit or group |
 | Shift + click or drag | Toggle a scout or add a group |
 | Left click clear ground or right click | Send the selected group to a destination |
 | Left / right click minimap | Center the camera / move the selected group |
@@ -40,6 +49,12 @@ Set CCO_SMOKE to 1 to take an automatic screenshot at frame 150 and close
 after at least 300 frames and the end of playback. The original M1
 [model preview](docs/series9.png) and [alternate projection](docs/isometric.png)
 remain available for comparison.
+
+## Navigation sandbox
+
+Use `cargo run --locked -- --sandbox` for the M3 crossing, `--seed 123`
+for procedural terrain or `--map target/map.json` for a custom map.
+These modes retain movement and sight tests without the scripted opponent.
 
 ## Headless simulation
 
