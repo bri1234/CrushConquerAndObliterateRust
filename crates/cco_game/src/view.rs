@@ -102,6 +102,12 @@ pub fn capture(
     mut milestones: Local<(bool, u32)>,
 ) {
     *frames += 1;
+    if keys.just_pressed(KeyCode::F12)
+        && let Err(e) = std::fs::create_dir_all("target")
+    {
+        error!("Cannot create capture directory: {e}");
+        return;
+    }
     if let Some(link) = &game.network {
         if keys.just_pressed(KeyCode::F12)
             || (link.smoke && game.replay.world().tick() >= 85 && !milestones.0)
@@ -123,7 +129,21 @@ pub fn capture(
         }
         return;
     }
-    let smoke = std::env::var_os("CCO_SMOKE").is_some();
+    let mode = std::env::var_os("CCO_SMOKE");
+    if mode.as_deref() == Some(std::ffi::OsStr::new("release")) {
+        if game.replay.world().tick() == 85 {
+            let path = if game.playback {
+                "target/replay.png"
+            } else {
+                "target/live.png"
+            };
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(path));
+        }
+        return;
+    }
+    let smoke = mode.is_some();
     if keys.just_pressed(KeyCode::F12) || (smoke && *frames == 150) {
         commands
             .spawn(Screenshot::primary_window())

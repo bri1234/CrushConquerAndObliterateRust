@@ -110,7 +110,7 @@ pub fn input(
             || "target/last-match.json".to_string(),
             |n| format!("target/last-{:?}.json", n.session.report().role),
         );
-        match std::fs::write(&path, data) {
+        match std::fs::create_dir_all("target").and_then(|_| std::fs::write(&path, data)) {
             Ok(()) => {
                 game.feedback = "Replay saved".into();
                 info!("Saved {path}");

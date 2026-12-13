@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M6 verified with two local TCP clients and deterministic replay. See the [multiplayer guide](docs/multiplayer.md), [AI and training notes](docs/ai.md) and [editor guide](docs/editor.md). M7 is next.
+**Status** — M7 is implemented and verified locally. Independent clean Windows acceptance remains open. See [release evidence](docs/verification.md), [performance](docs/performance.md) and [multiplayer](docs/multiplayer.md).
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -182,6 +182,12 @@ so the simulation and transport use the same validated input stream.
 **Exit criteria** — On a clean machine with no KKND2, Blender, C# runtime or
 developer asset paths, launch the packaged game, complete a skirmish, replay it
 and join a multiplayer match. Publish benchmark results and remaining limitations.
+
+**Local evidence** — The extracted Windows candidate passed live skirmish,
+graphical and headless replay and two-client lockstep checks with a system-only
+PATH. This host also contains development tools. Sign-off requires repeating
+the [portable check](docs/verification.md) on a fresh machine. External model
+redistribution and third-party notice review remain separate publication gates.
 
 ### M8 — Add the other factions as content becomes available
 

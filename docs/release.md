@@ -1,0 +1,60 @@
+# CrushConquerAndObliterate Rust | Windows test build
+
+This is a local release candidate for Windows x86-64. Use a current graphics
+driver with Vulkan or DirectX 12 support. Extract the entire ZIP into a writable
+folder. Keep the two executables, assets and documentation together.
+Open **cco_game.exe** and press **Enter** for a Series 9 skirmish. The game
+loads its six verified GLBs beside the executable. Rust, Blender, .NET and
+the original game files are not part of the runtime setup.
+
+## Play
+
+Build a converter with **1**, a factory with **2**, then scouts or strikers
+with **3** or **4**. Drag to select and right-click to move. **Q** sends
+combat units to the opposing headquarters. **X** cancels the last purchase.
+Pan with **WASD**, zoom with the wheel and change projection with **I**.
+**Space** pauses offline games. **M** toggles audio in setup or pause.
+**F9** saves completed ticks into the current working directory under
+`target/last-match.json`. **F12** captures a frame. Both shortcuts replace
+previous output. Network games keep separate host and guest files.
+
+Run these examples from a PowerShell prompt in the extracted folder.
+
+~~~powershell
+.\cco_game.exe
+.\cco_game.exe fixtures\network.json
+.\cco_game.exe --seed 42
+.\cco_game.exe --editor basin-edit.json
+.\cco_headless.exe --inspect fixtures\network.json 80
+.\cco_headless.exe --benchmark
+~~~
+
+For multiplayer, run these commands in separate terminals. The blue host
+starts first. Press Enter in each window. For a trusted LAN, replace loopback
+in both commands with the host's numeric LAN address. Traffic is unencrypted.
+
+~~~powershell
+.\cco_game.exe --host 127.0.0.1:47690
+.\cco_game.exe --join 127.0.0.1:47690
+~~~
+
+See README.md and the docs directory for full controls, limitations and the
+multiplayer protocol. In source examples replace `cargo run --locked --` with
+`.\cco_game.exe` and `cargo run --locked -p cco_headless --` with
+`.\cco_headless.exe`.
+
+## Verify the package
+
+Compare the archive SHA-256 with its sidecar using Get-FileHash. After extracting
+the package run `.\verify-release.ps1` from PowerShell. It verifies all
+listed files and runs a live match, graphical and headless playback and a
+two-client loopback match. The script prints a new temporary directory for
+logs, screenshots and recordings. It leaves the extracted folder unchanged.
+Run the check on a fresh Windows installation for independent release sign-off.
+
+## Content and distribution
+
+This build is for local evaluation. Do not publish the archive before checking
+model redistribution terms, source provision and dependency notices. See
+docs/assets.md, LICENSE, docs/FONT-LICENSE.txt, dependencies.csv and
+THIRD-PARTY.txt. No public release or installer is produced.

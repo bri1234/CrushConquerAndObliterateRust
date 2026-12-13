@@ -75,17 +75,22 @@ pub fn run(name: &str) -> Result<(), Box<dyn std::error::Error>> {
             last_gpu: None,
         })
         .insert_resource(bevy::winit::WinitSettings::continuous())
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: format!("CCO benchmark | {scene:?}"),
-                resolution: WindowResolution::new(1920, 1080).with_scale_factor_override(1.),
-                resizable: false,
-                decorations: false,
-                present_mode: PresentMode::AutoNoVsync,
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(crate::assets::plugin()?)
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: format!("CCO benchmark | {scene:?}"),
+                        resolution: WindowResolution::new(1920, 1080)
+                            .with_scale_factor_override(1.),
+                        resizable: false,
+                        decorations: false,
+                        present_mode: PresentMode::AutoNoVsync,
+                        ..default()
+                    }),
+                    ..default()
+                }),
+        )
         .add_plugins(RenderDiagnosticsPlugin)
         .add_systems(Startup, ((setup, view::setup), populate).chain())
         .add_systems(Update, (march, sample));

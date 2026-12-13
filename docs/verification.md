@@ -1,0 +1,65 @@
+# M7 release checklist and evidence
+
+**Local candidate passed on 2026-12-13. Independent Windows acceptance is open.**
+The tested host was the M0 development laptop. Windows Sandbox and a separate
+clean Windows installation were unavailable. Clearing a child process environment
+does not remove installed software, shared libraries or user settings.
+
+## Reproduce the build
+
+Use the stable x86_64-pc-windows-msvc toolchain, PowerShell 7 and a native linker.
+From the repository root run the development checks in README.md, then run
+
+~~~powershell
+./scripts/check-replays.ps1
+./scripts/package.ps1
+~~~
+
+The package script builds both executables using Cargo.lock, checks each
+staged GLB against the source-controlled manifest and prints a ZIP path.
+It creates a new timestamped directory inside target/dist. The ZIP is a local
+artifact. No upload or publication is part of the build. The ZIP digest sits
+beside it. SHA256SUMS covers the extracted files except the checksum list
+itself. The executable additionally checks each required GLB against the
+compiled manifest before Bevy starts.
+
+## Independent acceptance procedure
+
+1. Use a fresh Windows x86-64 machine with a supported graphics driver, without
+   KKND2, Blender, .NET development tools, C# game files, Cargo or model paths.
+   Copy only the ZIP and its checksum sidecar.
+2. Check the SHA-256, extract to a new folder and run `.\verify-release.ps1`
+   in the extracted folder. The script runs directly against the two EXEs.
+3. Inspect the printed evidence directory. Confirm the four screenshots show
+   actual models, correct team colors and visible terrain. Open the game once
+   without smoke mode and check selection, pan, zoom and saving with F9.
+4. Record Windows build, graphics device, driver, package digest, observed
+   hashes and the outcome. Keep this gate open until a separate run passes.
+
+## Local observations
+
+The archive was extracted under a fresh temporary path containing spaces.
+The verifier checked SHA256SUMS. Each process used another fresh working
+directory, a small allowlist of Windows variables and a PATH containing only
+System32 and Windows. No Cargo or Bevy asset-root environment was inherited.
+The game resolved its six GLBs beside the executable.
+
+| Check | Local evidence |
+| --- | --- |
+| Live skirmish | Enter and production shortcuts went through the normal command panel on an accelerated fixed clock. Blue won on tick 185. |
+| Recorded game | Graphical and headless playback both reproduced the live hash `98518c057e55f0d4`. |
+| Two players | Host and guest completed the loopback match. Both confirmed 181 boundaries. Their recordings matched fixtures/network.json byte for byte. |
+| Regression | Debug and release traces and cross-profile checkpoint recovery matched for all nine fixtures. |
+| Performance | [CPU and GPU measurements](performance.md) cover the M0 hardware and provisional stress budget. |
+| Portable content | [Asset and notice inventory](assets.md) includes six verified exports and 400 Windows dependency records. 23 packages had no detected top-level or explicitly declared notice file. Review before redistribution. |
+
+## M0 scope review
+
+| Requirement | Implementation and limits |
+| --- | --- |
+| Isometric display, selection, movement and visibility | [Skirmish](skirmish.md) and [navigation](navigation.md) cover the Series 9 GLBs, two camera angles, fog, radar, group orders and tile movement. Smooth subcell simulation remains deferred. |
+| Construction, harvesting, combat and scripted AI | The Basin supports a complete mirror match. Building sites and product choices remain limited. |
+| Lockstep, recording and review | [Network guide](multiplayer.md) covers two trusted peers. The headless inspector and checkpoints support review. No C# recording import, reconnect or public matchmaking. |
+| Random maps and headless matches | Seeded navigation maps are playable. Competitive matches use the Basin or a validated arena preserving its starts and services. Arbitrary generated skirmish layouts remain deferred. |
+| AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. Full behavior parity, advanced queues, transport and repairs remain deferred. |
+| Independent assets | Procedural terrain, Bevy font, generated cues and local Series 9 exports. No installation discovery, sprite conversion or legacy readers. Final sound, music, art, further factions and balance tables are outstanding. |

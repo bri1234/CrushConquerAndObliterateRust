@@ -1,0 +1,87 @@
+# Run from the extracted bundle. Windows PowerShell 5.1 or PowerShell 7.
+# Test processes get a fresh working directory and system-only executable search path.
+[CmdletBinding()]
+param([string]$BundlePath)
+if (!$BundlePath) { $BundlePath = Split-Path -Parent $MyInvocation.MyCommand.Path }
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath $BundlePath).Path
+foreach ($line in Get-Content -LiteralPath (Join-Path $root 'SHA256SUMS')) {
+    if ($line -notmatch '^([a-f0-9]{64})  (.+)$') { throw 'Malformed checksum record' }
+    $digest,$name = $Matches[1],$Matches[2]
+    if ((Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash -ne $digest) {
+        throw "Checksum mismatch for $name"
+    }
+}
+$work = Join-Path ([IO.Path]::GetTempPath()) ("CCO check " + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $work | Out-Null
+Write-Output "Evidence directory $work"
+
+function Start-CcoCheck([string]$Label,[string]$Arguments,[string]$Mode,[string]$Exe = 'cco_game.exe') {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $root $Exe
+    $psi.Arguments = $Arguments
+    $psi.WorkingDirectory = $work
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.WindowStyle = 'Hidden'
+    $psi.EnvironmentVariables.Clear()
+    foreach ($key in 'SYSTEMROOT','WINDIR','TEMP','TMP','APPDATA','LOCALAPPDATA','USERPROFILE','PROGRAMDATA','SystemDrive','COMSPEC','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS') {
+        $psi.EnvironmentVariables[$key] = [Environment]::GetEnvironmentVariable($key)
+    }
+    $psi.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+    $psi.EnvironmentVariables['CCO_SMOKE'] = $Mode
+    $proc = [Diagnostics.Process]::Start($psi)
+    [PSCustomObject]@{Label=$Label;Proc=$proc;Output=$proc.StandardOutput.ReadToEndAsync();Errors=$proc.StandardError.ReadToEndAsync()}
+}
+
+function Complete-CcoCheck($Run) {
+    $log = Join-Path $work "$($Run.Label).log"
+    $proc = $Run.Proc
+    try {
+        if (!$proc.WaitForExit(90000)) {
+            $proc.Kill()
+            throw "Timeout in $($Run.Label)"
+        }
+        $text = $Run.Output.Result + $Run.Errors.Result
+        Set-Content -LiteralPath $log -Value $text -Encoding utf8
+        if ($proc.ExitCode -ne 0 -or $text -match 'ERROR bevy_asset|panicked at') {throw "Failure in $log"}
+        return $text
+    } finally { $proc.Dispose() }
+}
+
+$live = Complete-CcoCheck (Start-CcoCheck 'live' '' 'release')
+if ($live -notmatch 'VERIFIED blue tick=(\d+) hash=([a-f0-9]{16})') {throw 'No live victory'}
+$tick,$hash = $Matches[1],$Matches[2]
+$replay = Complete-CcoCheck (Start-CcoCheck 'replay' 'target/skirmish.json' 'release')
+if (!$replay.Contains("VERIFIED blue tick=$tick hash=$hash")) {throw 'Playback mismatch'}
+$trace = Complete-CcoCheck (Start-CcoCheck 'headless' 'target/skirmish.json' 'release' 'cco_headless.exe')
+if ($trace -notmatch "(?m)^$tick $hash ") {throw 'Headless mismatch'}
+Write-Output "Verified live victory, replay and headless result at tick $tick with hash $hash"
+
+# Obtain an ephemeral local port. Only the two packaged processes participate.
+$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+$listener.Start()
+$address = $listener.LocalEndpoint.ToString()
+$listener.Stop()
+$server = Start-CcoCheck 'host' "--host $address" 'network'
+try {
+    Start-Sleep -Seconds 2
+    $client = Start-CcoCheck 'guest' "--join $address" 'network'
+    $null = Complete-CcoCheck $client
+} finally {
+    $null = Complete-CcoCheck $server
+}
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/network.json')).Hash
+foreach ($role in 'Host','Guest') {
+    $dirs = @(Get-ChildItem -LiteralPath (Join-Path $work 'target') -Directory -Filter "net-$role-*")
+    if ($dirs.Count -ne 1) {throw "Missing $role archive"}
+    $report = Get-Content -LiteralPath (Join-Path $dirs[0].FullName 'sync.json') -Raw | ConvertFrom-Json
+    if (!$report.complete -or $report.comparisons.Count -ne 181 -or $null -ne $report.first_divergence) {throw "Incomplete $role sync"}
+    if ((Get-FileHash -LiteralPath (Join-Path $dirs[0].FullName 'match.json')).Hash -ne $reference) {throw "Different $role recording"}
+}
+foreach ($image in 'live','replay','Host','Guest') {
+    if ((Get-Item -LiteralPath (Join-Path $work "target/$image.png")).Length -lt 1024) {throw "Missing $image capture"}
+}
+Write-Output 'Verified both graphical peers, 181 boundaries, reference recordings and four captures.'

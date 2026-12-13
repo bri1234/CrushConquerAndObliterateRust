@@ -9,3 +9,4 @@ bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "
 cco_core = { path = "../cco_core" }
 cco_ai = { path = "../cco_ai" }
 cco_network = { path = "../cco_network" }
+sha2 = "0.10"

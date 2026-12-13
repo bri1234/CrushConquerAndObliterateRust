@@ -1,4 +1,5 @@
 //! Interactive Series 9 battlefield and deterministic recording playback.
+mod assets;
 mod benchmark;
 mod command;
 mod controls;
@@ -6,6 +7,7 @@ mod editor;
 mod effects;
 mod field;
 mod online;
+mod smoke;
 mod view;
 use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
 use cco_core::{Contact, Event, Fog, Product, Replay, Tile};
@@ -98,6 +100,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if replay.world().map().is_none() {
         return Err("expected a navigation recording".into());
     }
+    let acceptance = network.is_none() && std::env::var("CCO_SMOKE").as_deref() == Ok("release");
+    if std::env::var_os("CCO_SMOKE").is_some() {
+        std::fs::create_dir_all("target")?;
+    }
     let skirmish = replay.world().skirmish().is_some();
     let mut app = App::new();
     let mut controls = controls::Controls::new(skirmish);
@@ -113,7 +119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     app.insert_resource(ClearColor(Color::srgb(0.026, 0.043, 0.065)));
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+    app.add_plugins(DefaultPlugins.set(assets::plugin()?).set(WindowPlugin {
         primary_window: Some(Window {
             title: "CCO | Series 9".into(),
             ..default()
@@ -153,12 +159,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
             .chain(),
     );
-    if playback && std::env::var_os("CCO_SMOKE").is_some() && skirmish {
+    if acceptance && skirmish {
+        smoke::install(&mut app, playback);
+    } else if playback && std::env::var_os("CCO_SMOKE").is_some() && skirmish {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
             std::time::Duration::from_millis(100),
         ));
     }
-    app.run();
+    if !app.run().is_success() {
+        return Err("game exited with an error".into());
+    }
     Ok(())
 }
 

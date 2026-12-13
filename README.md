@@ -6,6 +6,19 @@ and [map format and navigation rules](docs/navigation.md).
 
 ![Blue base with converter, tanker and factory](docs/basin.png)
 
+## Portable Windows build
+
+See [setup and controls](docs/release.md), the [M7 release checks](docs/verification.md),
+[performance results](docs/performance.md) and [content inventory](docs/assets.md).
+For a local test build use PowerShell 7 from the repository root.
+
+~~~powershell
+./scripts/package.ps1
+~~~
+
+Extract the resulting ZIP under `target/dist`. In the extracted directory
+open `cco_game.exe` or run `.\verify-release.ps1` for the acceptance sequence.
+
 ## Two-player multiplayer
 
 Start the host and guest in separate terminals, then press Enter in both
