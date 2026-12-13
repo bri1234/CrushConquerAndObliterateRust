@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "seed": 9,
+  "scenario": "skirmish",
+  "ticks": 1800,
+  "commands": [
+    {
+      "tick": 0,
+      "player": 0,
+      "sequence": 0,
+      "order": {
+        "action": {
+          "purchase": "converter"
+        }
+      }
+    },
+    {
+      "tick": 16,
+      "player": 0,
+      "sequence": 1,
+      "order": {
+        "action": {
+          "purchase": "factory"
+        }
+      }
+    },
+    {
+      "tick": 37,
+      "player": 0,
+      "sequence": 2,
+      "order": {
+        "action": {
+          "purchase": "striker"
+        }
+      }
+    },
+    {
+      "tick": 55,
+      "player": 0,
+      "sequence": 4,
+      "order": {
+        "action": {
+          "purchase": "striker"
+        }
+      }
+    },
+    {
+      "tick": 94,
+      "player": 0,
+      "sequence": 6,
+      "order": {
+        "action": {
+          "purchase": "striker"
+        }
+      }
+    },
+    {
+      "tick": 120,
+      "player": 0,
+      "sequence": 7,
+      "order": {
+        "action": "assault"
+      }
+    },
+    {
+      "tick": 135,
+      "player": 0,
+      "sequence": 8,
+      "order": {
+        "action": {
+          "purchase": "striker"
+        }
+      }
+    },
+    {
+      "tick": 163,
+      "player": 0,
+      "sequence": 9,
+      "order": {
+        "action": {
+          "purchase": "striker"
+        }
+      }
+    },
+    {
+      "tick": 190,
+      "player": 0,
+      "sequence": 10,
+      "order": {
+        "action": {
+          "purchase": "striker"
+        }
+      }
+    }
+  ]
+}

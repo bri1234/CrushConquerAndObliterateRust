@@ -60,6 +60,20 @@ fn main() -> Result<(), Box<dyn Error>> {
             events
         );
     }
+    if let Some(match_state) = replay.world().skirmish() {
+        let [a, b] = &match_state.sides;
+        println!(
+            "result={:?} tick={} credits={},{} delivered={},{} hq={},{}",
+            match_state.result,
+            replay.world().tick(),
+            a.credits,
+            b.credits,
+            a.delivered,
+            b.delivered,
+            a.hq,
+            b.hq
+        );
+    }
     if save.is_some() {
         return Err("save tick outside remaining replay".into());
     }

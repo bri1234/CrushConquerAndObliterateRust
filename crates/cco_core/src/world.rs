@@ -1,7 +1,9 @@
 //! Authoritative state and deterministic transitions for the baseline scenarios.
 pub(crate) mod navigation;
+pub(crate) mod skirmish;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
 use serde::{Deserialize, Serialize};
+use skirmish::{Outcome, Product, Skirmish};
 
 /// A stable unit identity with an optional movement destination.
 #[derive(Debug, Serialize, Deserialize)]
@@ -21,6 +23,22 @@ pub enum Event {
     Rejected { player: u8, sequence: u32 },
     /// A target was removed during this tick.
     Destroyed(u32),
+    /// A purchase joined the faction's queue.
+    Ordered(u8, Product),
+    /// The newest order was withdrawn and refunded.
+    Cancelled(u8, Product),
+    /// A building or unit became operational.
+    Ready(u8, Product, Tile),
+    /// Oil has been loaded at a well.
+    Loaded(u8),
+    /// The converter credited the delivery.
+    Delivered(u8, u16),
+    /// A visible combat trace from source to impact.
+    Impact(Tile, Tile),
+    /// A unit or headquarters was removed.
+    Blast(Tile),
+    /// End of a skirmish.
+    Finished(Outcome),
 }
 
 /// State at a tick boundary. Collections retain creation order.
@@ -38,6 +56,8 @@ pub struct World {
     delivered: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     field: Option<navigation::Field>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    battle: Option<Skirmish>,
 }
 
 impl World {
@@ -58,6 +78,7 @@ impl World {
             cargo: 0,
             delivered: 0,
             field: None,
+            battle: None,
         };
         let mut spawn = |id, owner, at: Tile| {
             world.units.push(Unit {
@@ -75,6 +96,13 @@ impl World {
                 spawn(2, 1, Tile(4, 2));
             }
             Scenario::Combat => spawn(1, 1, Tile(3, 3)),
+            Scenario::Skirmish => {
+                world.populate(
+                    crate::Map::parse(include_bytes!("world/basin.json"))
+                        .expect("validated Basin map"),
+                );
+                world.battle = Some(Skirmish::default());
+            }
             Scenario::Construction | Scenario::Navigation => {}
         }
         world
@@ -125,8 +153,13 @@ impl World {
                 });
             }
         }
+        if self.battle.is_some() {
+            self.battle_tick(&mut events);
+            self.tick += 1;
+            return events;
+        }
         if let Some(field) = &mut self.field {
-            field.advance(&mut self.units);
+            field.advance(&mut self.units, &[]);
             self.tick += 1;
             return events;
         }
@@ -146,6 +179,9 @@ impl World {
     fn execute(&mut self, command: &Command, events: &mut Vec<Event>) -> bool {
         let player = command.player;
         match command.order {
+            Order::Action(action) if self.battle.is_some() => {
+                return self.action(player, action, events);
+            }
             Order::Move { unit, to }
                 if (self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE)
                     || to.valid()
@@ -222,6 +258,9 @@ impl World {
 impl World {
     /// Validate bounded arithmetic and identity invariants before restoring a save.
     pub(super) fn valid(&self, original: &Self) -> bool {
+        if self.battle.is_some() {
+            return false;
+        }
         if original.field.is_some() {
             return self.valid_field(original);
         }

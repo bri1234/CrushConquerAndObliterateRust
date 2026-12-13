@@ -69,7 +69,7 @@ fn reveal(fog: &mut [Fog], at: Tile, radius: u8) {
 
 impl Field {
     /// Retain discovered terrain and discard stale contacts.
-    fn update(&mut self, units: &[Unit]) {
+    pub(super) fn update(&mut self, units: &[Unit]) {
         for grid in &mut self.fog {
             for tile in grid {
                 if *tile == Fog::Visible {
@@ -91,11 +91,14 @@ impl Field {
     }
 
     /// Resolve steps in ID order, immediately reserving each accepted tile.
-    pub(super) fn advance(&mut self, units: &mut [Unit]) {
+    pub(super) fn advance(&mut self, units: &mut [Unit], reserved: &[Tile]) {
         if !units.iter().any(|u| u.goal.is_some()) {
             return;
         }
         let mut occupied = std::array::from_fn(|i| !self.map.passable(Tile::from_index(i)));
+        for t in reserved {
+            occupied[t.index()] = true;
+        }
         for u in units.iter() {
             occupied[u.position.tile().index()] = true;
         }
@@ -206,6 +209,10 @@ impl World {
             && at.0 <= SIDE - size
             && at.1 <= SIDE - size
             && (at.1..at.1 + size).all(|y| (at.0..at.0 + size).all(|x| map.passable(Tile(x, y))))
+            && !self
+                .battle
+                .as_ref()
+                .is_some_and(|b| b.reserved().iter().any(|t| t.within(at, size)))
             && !self
                 .units
                 .iter()

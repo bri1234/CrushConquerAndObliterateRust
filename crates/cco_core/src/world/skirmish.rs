@@ -1,0 +1,384 @@
+//! Basin mirror match. All timings are logical ticks, all costs are credits.
+use super::{Event, Unit, World};
+use crate::Tile;
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+/// Products share one FIFO per faction.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Product {
+    Converter,
+    Factory,
+    Scout,
+    Striker,
+}
+
+impl Product {
+    /// Credits paid on acceptance, refundable until completion.
+    pub fn cost(self) -> u16 {
+        match self {
+            Self::Converter => 80,
+            Self::Factory => 100,
+            Self::Scout => 30,
+            Self::Striker => 60,
+        }
+    }
+    /// Occupied production time at five ticks per second.
+    pub fn ticks(self) -> u16 {
+        match self {
+            Self::Converter => 15,
+            Self::Factory => 20,
+            Self::Scout => 8,
+            Self::Striker => 15,
+        }
+    }
+    /// Northwest corner of the designated 2 by 2 construction pad.
+    pub fn pad(self, p: u8) -> Option<Tile> {
+        match (self, p) {
+            (Self::Converter, 0) => Some(Tile(5, 7)),
+            (Self::Converter, 1) => Some(Tile(17, 15)),
+            (Self::Factory, 0) => Some(Tile(6, 14)),
+            (Self::Factory, 1) => Some(Tile(16, 8)),
+            _ => None,
+        }
+    }
+}
+
+/// High-level orders shared by human and scripted commanders.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    Purchase(Product),
+    Cancel,
+    Assault,
+}
+
+/// Recorded result after simultaneous damage, or at the time limit.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Outcome {
+    Winner(u8),
+    Draw,
+}
+
+/// A prepaid production order, including its remaining work.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Job {
+    pub product: Product,
+    pub remaining: u16,
+}
+
+/// Logistics and production state for one commander.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Side {
+    pub credits: u16,
+    pub stock: u16,
+    pub delivered: u16,
+    pub hq: u16,
+    pub converter: bool,
+    pub factory: bool,
+    pub queue: VecDeque<Job>,
+    phase: u8,
+    pub cargo: u16,
+}
+
+impl Default for Side {
+    fn default() -> Self {
+        Self {
+            credits: 240,
+            stock: 2400,
+            delivered: 0,
+            hq: 150,
+            converter: false,
+            factory: false,
+            queue: VecDeque::new(),
+            phase: 0,
+            cargo: 0,
+        }
+    }
+}
+
+impl Side {
+    /// Tanker travels in an exclusive service lane and dwells at each end.
+    pub fn tanker(&self, p: u8) -> Option<Tile> {
+        let x = match self.phase {
+            0..=1 | 18..=19 => 4,
+            2..=3 | 16..=17 => 3,
+            _ => 2,
+        };
+        self.converter
+            .then_some(if p == 0 { Tile(x, 8) } else { Tile(23 - x, 15) })
+    }
+
+    /// Dock at the oil field, load a finite batch, return and credit exactly once.
+    fn transfer(&mut self, p: u8, events: &mut Vec<Event>) {
+        if !self.converter || (self.stock == 0 && self.cargo == 0) {
+            return;
+        }
+        self.phase = (self.phase + 1) % 20;
+        if self.phase == 12 {
+            self.cargo = self.stock.min(40);
+            self.stock -= self.cargo;
+            events.push(Event::Loaded(p));
+        } else if self.phase == 0 {
+            self.delivered += self.cargo;
+            self.credits += self.cargo;
+            events.push(Event::Delivered(p, self.cargo));
+            self.cargo = 0;
+        }
+    }
+
+    /// Explain disabled build options, including dependencies and duplicates.
+    pub fn blocked(&self, item: Product) -> Option<&'static str> {
+        let pending = self.queue.iter().any(|j| j.product == item);
+        match item {
+            Product::Converter if self.converter || pending => Some("Converter already ordered"),
+            Product::Factory if !self.converter => Some("Complete a converter first"),
+            Product::Factory if self.factory || pending => Some("Factory already ordered"),
+            Product::Striker | Product::Scout if !self.factory => Some("Complete a factory first"),
+            _ if self.queue.len() >= 6 => Some("Production queue full"),
+            _ if self.credits < item.cost() => Some("Insufficient credits"),
+            _ => None,
+        }
+    }
+}
+
+/// Additional state for mirror matches. Numeric IDs are never recycled.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Skirmish {
+    pub sides: [Side; 2],
+    pub result: Option<Outcome>,
+    next_id: u32,
+    strikers: Vec<u32>,
+}
+
+impl Default for Skirmish {
+    fn default() -> Self {
+        Self {
+            sides: Default::default(),
+            result: None,
+            next_id: 3,
+            strikers: vec![],
+        }
+    }
+}
+
+impl Skirmish {
+    /// Which model and combat profile does this mobile actor use?
+    pub fn striker(&self, id: u32) -> bool {
+        self.strikers.contains(&id)
+    }
+
+    /// Pads and tanker lanes are permanently reserved for their designated use.
+    pub(super) fn reserved(&self) -> Vec<Tile> {
+        let mut tiles = vec![];
+        for p in 0..=1 {
+            for product in [Product::Converter, Product::Factory] {
+                let Tile(x, y) = product.pad(p).unwrap();
+                for i in x..x + 2 {
+                    for j in y..y + 2 {
+                        tiles.push(Tile(i, j));
+                    }
+                }
+            }
+        }
+        for x in 2..=4 {
+            tiles.extend([Tile(x, 8), Tile(23 - x, 15)]);
+        }
+        tiles
+    }
+}
+
+/// Center of a command building on the Basin map.
+fn home(p: u8) -> Tile {
+    if p == 0 { Tile(4, 11) } else { Tile(19, 12) }
+}
+
+impl World {
+    /// Present only on the Basin battlefield.
+    pub fn skirmish(&self) -> Option<&Skirmish> {
+        self.battle.as_ref()
+    }
+
+    /// Apply an order using the same economy rules for both players.
+    pub(super) fn action(&mut self, p: u8, order: Action, events: &mut Vec<Event>) -> bool {
+        let side = &mut self.battle.as_mut().unwrap().sides[p as usize];
+        match order {
+            Action::Purchase(item) => {
+                if side.blocked(item).is_some() {
+                    return false;
+                }
+                side.credits -= item.cost();
+                side.queue.push_back(Job {
+                    product: item,
+                    remaining: item.ticks(),
+                });
+                events.push(Event::Ordered(p, item));
+            }
+            Action::Cancel => {
+                let Some(job) = side.queue.pop_back() else {
+                    return false;
+                };
+                side.credits += job.product.cost();
+                events.push(Event::Cancelled(p, job.product));
+            }
+            Action::Assault => {
+                for u in self.units.iter_mut().filter(|u| u.owner == p) {
+                    u.goal = Some(home(1 - p));
+                }
+            }
+        }
+        true
+    }
+
+    /// Computer commander builds the same economy, then sends regular waves.
+    fn script(&mut self, events: &mut Vec<Event>) {
+        if self.tick < 40 {
+            return;
+        }
+        let side = &self.battle.as_ref().unwrap().sides[1];
+        if side.queue.is_empty() && self.tick.is_multiple_of(10) {
+            let item = if !side.converter {
+                Product::Converter
+            } else if !side.factory {
+                Product::Factory
+            } else {
+                Product::Striker
+            };
+            if side.blocked(item).is_none() {
+                self.action(1, Action::Purchase(item), events);
+            }
+        }
+        if self.tick.is_multiple_of(140) {
+            self.action(1, Action::Assault, events);
+        }
+    }
+
+    /// Finish at most one prepaid order. Wait if every factory exit is occupied.
+    fn production(&mut self, p: u8, events: &mut Vec<Event>) {
+        let battle = self.battle.as_mut().unwrap();
+        let side = &mut battle.sides[p as usize];
+        side.transfer(p, events);
+        let Some(job) = side.queue.front_mut() else {
+            return;
+        };
+        job.remaining = job.remaining.saturating_sub(1);
+        if job.remaining > 0 {
+            return;
+        }
+        let item = job.product;
+        let at = if let Some(at) = item.pad(p) {
+            match item {
+                Product::Converter => side.converter = true,
+                Product::Factory => side.factory = true,
+                _ => unreachable!(),
+            }
+            at
+        } else {
+            let exits = [
+                Tile(8, 14),
+                Tile(8, 15),
+                Tile(7, 13),
+                Tile(6, 13),
+                Tile(5, 14),
+                Tile(5, 15),
+                Tile(6, 16),
+                Tile(7, 16),
+            ];
+            let Some(at) = exits
+                .into_iter()
+                .map(|t| if p == 0 { t } else { Tile(23 - t.0, 23 - t.1) })
+                .find(|t| !self.units.iter().any(|u| u.position.tile() == *t))
+            else {
+                return;
+            };
+            let id = battle.next_id;
+            battle.next_id += 1;
+            let health = if item == Product::Striker {
+                battle.strikers.push(id);
+                24
+            } else {
+                10
+            };
+            self.units.push(Unit {
+                id,
+                owner: p,
+                position: at.into(),
+                goal: None,
+                health,
+            });
+            at
+        };
+        side.queue.pop_front();
+        events.push(Event::Ready(p, item, at));
+    }
+
+    /// Resolve nearby opponents first. Accumulate damage before removing casualties.
+    fn combat(&mut self, events: &mut Vec<Event>) {
+        let battle = self.battle.as_mut().unwrap();
+        let mut hits = vec![0u16; self.units.len()];
+        for actor in &self.units {
+            let at = actor.position.tile();
+            let amount = if battle.striker(actor.id) { 5 } else { 2 };
+            let enemy = 1 - actor.owner;
+            let target = self
+                .units
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| u.owner == enemy)
+                .map(|(i, u)| (at.distance(u.position.tile()), u.id, i))
+                .filter(|(d, _, _)| *d <= 3)
+                .min();
+            if let Some((_, _, i)) = target {
+                hits[i] += amount;
+                events.push(Event::Impact(at, self.units[i].position.tile()));
+            } else if at.distance(home(enemy)) <= 4 {
+                let hp = &mut battle.sides[enemy as usize].hq;
+                *hp = hp.saturating_sub(amount);
+                events.push(Event::Impact(at, home(enemy)));
+            }
+        }
+        for (u, amount) in self.units.iter_mut().zip(hits) {
+            u.health = u.health.saturating_sub(amount.min(255) as u8);
+            if u.health == 0 {
+                battle.strikers.retain(|id| *id != u.id);
+                events.push(Event::Blast(u.position.tile()));
+                events.push(Event::Destroyed(u.id));
+            }
+        }
+        self.units.retain(|u| u.health > 0);
+    }
+
+    /// Run logistics, deployment, movement, damage and victory in fixed order.
+    pub(super) fn battle_tick(&mut self, events: &mut Vec<Event>) {
+        self.script(events);
+        for p in 0..=1 {
+            self.production(p, events);
+        }
+        let battle = self.battle.as_ref().unwrap();
+        self.field
+            .as_mut()
+            .unwrap()
+            .advance(&mut self.units, &battle.reserved());
+        if (self.tick + 1).is_multiple_of(5) {
+            self.combat(events);
+        }
+        self.field.as_mut().unwrap().update(&self.units);
+        let battle = self.battle.as_mut().unwrap();
+        let [a, b] = &battle.sides;
+        if a.hq == 0 || b.hq == 0 || self.tick + 1 >= 1800 {
+            for p in 0..=1 {
+                if battle.sides[p as usize].hq == 0 {
+                    events.push(Event::Blast(home(p)));
+                }
+            }
+            let outcome = match a.hq.cmp(&b.hq) {
+                std::cmp::Ordering::Greater => Outcome::Winner(0),
+                std::cmp::Ordering::Less => Outcome::Winner(1),
+                std::cmp::Ordering::Equal => Outcome::Draw,
+            };
+            battle.result = Some(outcome);
+            events.push(Event::Finished(outcome));
+        }
+    }
+}

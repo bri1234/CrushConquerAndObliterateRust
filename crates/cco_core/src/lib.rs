@@ -4,6 +4,7 @@ pub use map::{Base, Map, SIDE, Spawn, Terrain};
 pub use world::navigation::{Contact, Fog};
 mod replay;
 mod world;
+pub use world::skirmish::{Action, Job, Outcome, Product, Side, Skirmish};
 
 pub use replay::{Error, Replay};
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,7 @@ enum Scenario {
     Combat,
     Visibility,
     Navigation,
+    Skirmish,
 }
 
 /// A single scheduled order. Sequence numbers are unique per player and tick.
@@ -82,5 +84,6 @@ enum Order {
     Build { at: Tile },
     Load,
     Deliver,
+    Action(Action),
     Hit { target: u32 },
 }

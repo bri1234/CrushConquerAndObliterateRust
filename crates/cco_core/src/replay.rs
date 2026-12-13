@@ -73,6 +73,13 @@ impl Replay {
         if input.commands.windows(2).any(|p| key(&p[0]) == key(&p[1])) {
             return Err(Error::Schedule("duplicate command key"));
         }
+        if input.scenario == Scenario::Skirmish
+            && (input.ticks > 1800 || input.commands.iter().any(|c| c.player != 0))
+        {
+            return Err(Error::Schedule(
+                "invalid skirmish duration or scripted player input",
+            ));
+        }
         let mut world = World::initial(input.scenario, input.seed);
         if input.scenario == Scenario::Navigation {
             let map = input
@@ -106,7 +113,11 @@ impl Replay {
     /// Start a manual session from the recording's initial battlefield.
     pub fn into_live(mut self) -> Self {
         self.input.commands.clear();
-        self.input.ticks = 1_000_000;
+        self.input.ticks = if self.input.scenario == Scenario::Skirmish {
+            1800
+        } else {
+            1_000_000
+        };
         self.world = World::initial(self.input.scenario, self.input.seed);
         if self.input.scenario == Scenario::Navigation {
             self.world.populate(
@@ -130,19 +141,32 @@ impl Replay {
         Some(serde_json::to_vec(&input).expect("recording is JSON representable"))
     }
 
+    /// Queue one human economy or assault order for the next tick.
+    pub fn command(&mut self, action: crate::Action) {
+        if self.world.skirmish().is_none() || self.finished() {
+            return;
+        }
+        self.enqueue([crate::Order::Action(action)]);
+    }
+
     /// Append local orders to a live, open-ended navigation recording.
     pub fn move_group(&mut self, ids: &[u32], to: crate::Tile) {
-        if self.world.tick >= self.input.ticks || self.world.map().is_none() {
+        if self.finished() || self.world.map().is_none() {
             return;
         }
         let mut ids = ids.to_vec();
         ids.sort_unstable();
         ids.dedup();
+        self.enqueue(ids.into_iter().map(|unit| crate::Order::Move { unit, to }));
+    }
+
+    /// Keep newly inserted orders in canonical player and sequence order.
+    fn enqueue(&mut self, orders: impl IntoIterator<Item = crate::Order>) {
         let start = self
             .input
             .commands
             .partition_point(|c| (c.tick, c.player) <= (self.world.tick, 0));
-        for (index, unit) in (start..).zip(ids) {
+        for (index, order) in (start..).zip(orders) {
             let sequence = match index.checked_sub(1).map(|i| &self.input.commands[i]) {
                 Some(c) if c.tick == self.world.tick => {
                     let Some(next) = c.sequence.checked_add(1) else {
@@ -158,7 +182,7 @@ impl Replay {
                     tick: self.world.tick,
                     player: 0,
                     sequence,
-                    order: crate::Order::Move { unit, to },
+                    order,
                 },
             );
         }
@@ -172,6 +196,7 @@ impl Replay {
     /// True once all scheduled ticks have completed.
     pub fn finished(&self) -> bool {
         self.world.tick == self.input.ticks
+            || self.world.skirmish().is_some_and(|s| s.result.is_some())
     }
 
     /// Access the state without exposing mutation to clients.
@@ -182,7 +207,7 @@ impl Replay {
     /// Execute exactly one tick, including empty batches. None means end of input.
     pub fn step(&mut self) -> Option<Vec<Event>> {
         let tick = self.world.tick;
-        if tick == self.input.ticks {
+        if self.finished() {
             return None;
         }
         let commands = &self.input.commands;
@@ -219,8 +244,19 @@ impl Replay {
             || saved.world.seed != self.input.seed
             || saved.world.scenario != self.input.scenario
             || saved.world.tick > self.input.ticks
-            || !saved.world.valid(&self.world)
         {
+            return Err(Error::Checkpoint);
+        }
+        if self.input.scenario == Scenario::Skirmish {
+            // Validate every derived field by replaying the bounded match prefix.
+            let mut reference = Self::parse(&self.recording())?;
+            while reference.world.tick < saved.world.tick {
+                reference.step().ok_or(Error::Checkpoint)?;
+            }
+            if digest(&reference.world) != digest(&saved.world) {
+                return Err(Error::Checkpoint);
+            }
+        } else if !saved.world.valid(&self.world) {
             return Err(Error::Checkpoint);
         }
         self.world = saved.world;
