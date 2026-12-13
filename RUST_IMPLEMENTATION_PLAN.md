@@ -15,10 +15,11 @@ Use the C# implementation and its tests as behavioral references. Reuse algorith
 where they fit. Design Rust types around ownership, domain rules and measured costs.
 Keep the C# application usable as a reference throughout the migration.
 
-The Rust build, tests, tools and releases must work without a KKND2 installation,
-extracted data, converted sprites or legacy asset loaders. This includes terrain,
-maps, interface graphics, fonts, sound, music and gameplay metadata. Use project-owned
-or appropriately licensed replacements. Track missing assets explicitly.
+The Rust build, automated tests, game, editor and releases must work without
+a KKND2 installation or its assets. Only the optional offline map importer
+reads user-supplied KKND2 map files during conversion. The game loads the
+resulting standalone CCO maps. Use project-owned or appropriately licensed
+art, fonts, sound and music. Track missing assets explicitly.
 
 ## Architecture
 
@@ -223,6 +224,36 @@ tick. Previous fixtures retain their outcomes.
 16 ordered faction pairs, a graphical network match and an AI replay
 restored during a delivery. The generated grid remains 24 by 24 with
 dedicated building sites and nine mirrored starting layouts.
+
+### Planned milestone — Import KKND2 single-player and multiplayer map layouts
+
+Schedule this work before creating the final terrain artwork. The import
+covers the physical layout of each map. Campaign objectives, scripted
+events, unit rosters and mission logic remain outside its scope.
+
+- Inventory the single-player and multiplayer maps and their format variants.
+  Use the C# map readers as a reference for an optional offline converter.
+- Preserve each map's dimensions, orientation and spatial relationships.
+  Extend the versioned CCO map format to accommodate larger, rectangular
+  and asymmetric maps without cropping, rescaling or imposing M9's mirrored
+  starting layout. Keep existing version 1 maps and recordings readable.
+- Translate terrain features into CCO terrain types and traversal rules.
+  Preserve water boundaries, cliffs, roads, crossings, blocked areas,
+  resource deposits and starting positions wherever the source records them.
+  Report unmapped features with their coordinates for review in the editor.
+- Exclude original graphics, including terrain tiles, textures, sprites,
+  palettes and minimap images. Generate previews from the converted data.
+  Store no references to original artwork or source archives in CCO maps.
+- Display the imported layouts with the project's temporary terrain colors.
+  In the later terrain artwork milestone, map the same terrain types to
+  original CCO graphics without reimporting maps or changing pathfinding.
+
+**Exit criteria** — Account for every single-player and multiplayer map
+in an import report. Check dimensions, landmarks, passability and connected
+routes against the source layouts. Verify that converted maps open, save
+and reload in the editor with the source files removed. Confirm that
+switching terrain artwork leaves the map data and traversal results unchanged.
+Use synthetic fixtures for automated converter tests.
 
 ## Engineering and documentation standards
 
