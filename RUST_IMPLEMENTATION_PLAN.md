@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M20 is complete. See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M20 and M21 are complete. See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -415,6 +415,10 @@ Older recordings retain their original timing.
 
 **Exit criteria** — Verify rendering on both map families, optional texture
 loading, fallback behavior, fog and the standalone build.
+
+**Result** — The [ground painter](docs/terrain.md) supports fourteen optional
+PNGs, generated materials, fog-aware transitions and both map families.
+See [verification](docs/verification.md#m21).
 
 ## Engineering and documentation standards
 

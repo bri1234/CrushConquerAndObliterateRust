@@ -152,7 +152,12 @@ fn populate(
         p.scale = scale;
     }
     let game = cco_core::Replay::parse(include_bytes!("../../../fixtures/basin.json")).unwrap();
-    field::paint(game.world(), &mut images.get_mut(&ground.0).unwrap(), 0);
+    crate::terrain::Painter::default().paint(
+        game.world(),
+        &mut images.get_mut(&ground.0).unwrap(),
+        0,
+        &[],
+    );
     for i in 0..count {
         let start = origin(i, count, columns, spacing);
         let team = usize::from(i >= count / 2);

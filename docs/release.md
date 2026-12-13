@@ -9,6 +9,9 @@ the original game files are not part of the runtime setup.
 
 ## Play
 
+See `docs/terrain.md` for optional PNG ground textures. Put these in the
+`assets/terrain` folder beside the models and restart the game.
+
 Press **R** in setup to preview a new random map. Press **T** to return
 to The Basin. See docs/arenas.md to reproduce or export the selection.
 
@@ -33,7 +36,7 @@ Pan with **WASD**, zoom with the wheel and change projection with **I**.
 previous output. Network games keep separate host and guest files.
 
 Press **C** in setup to browse local maps. Use **Page Up**, **Page Down**,
-**1–8** and **Esc**. Select the included synthetic ford or copy converted
+**1â€“8** and **Esc**. Select the included synthetic ford or copy converted
 JSON files into local-maps/singleplayer or local-maps/multiplayer. Start
 the game from the extracted directory. The editor can open a layout with
 `.\cco_game.exe --editor PATH`. Press P to see ground access. The optional

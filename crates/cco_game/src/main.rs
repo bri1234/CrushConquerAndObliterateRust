@@ -11,6 +11,7 @@ mod models;
 mod online;
 mod palette;
 mod smoke;
+mod terrain;
 mod view;
 mod visuals;
 use bevy::prelude::*;

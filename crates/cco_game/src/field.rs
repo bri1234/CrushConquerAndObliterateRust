@@ -39,7 +39,7 @@ pub fn image(size: u32) -> Image {
     texture(size, size)
 }
 
-fn texture(width: u32, height: u32) -> Image {
+pub(super) fn texture(width: u32, height: u32) -> Image {
     Image::new_fill(
         Extent3d {
             width,
@@ -114,7 +114,7 @@ fn palette(w: &World, t: Tile, me: u8) -> [u8; 3] {
     }
 }
 
-/// Shared radar and ground colors before visibility shading.
+/// High-contrast strategic colors independent of installed artwork.
 fn terrain_color(terrain: Terrain) -> [u8; 3] {
     match terrain {
         Terrain::Sand => [136, 108, 76],
@@ -165,79 +165,6 @@ impl Overview {
     }
 }
 
-/// Draw texture details in tile-local coordinates.
-pub(crate) fn paint(w: &World, img: &mut Image, me: u8) {
-    let [width, height] = w.map().unwrap().dimensions();
-    // Bound the longest texture edge while preserving square texels.
-    let pitch = (2048 / usize::from(width.max(height))).min(24);
-    let stride = usize::from(width) * pitch;
-    let rows = usize::from(height) * pitch;
-    if img.width() != stride as u32 || img.height() != rows as u32 {
-        *img = texture(stride as u32, rows as u32);
-    }
-    let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
-    for y in 0..height {
-        for x in 0..width {
-            let t = Tile(x, y);
-            let base = palette(w, t, me);
-            let kind = w.map().unwrap().terrain(t).unwrap();
-            let visible = w.fog(me, t) == Fog::Visible;
-            for j in 0..pitch {
-                for i in 0..pitch {
-                    let at = (y as usize * pitch + j) * stride + x as usize * pitch + i;
-                    let (i, j) = (i * 24 / pitch, j * 24 / pitch);
-                    let mut rgb = base;
-                    if visible {
-                        let noise =
-                            ((at as u32).wrapping_mul(2654435761).rotate_left(11) % 15) as i16 - 7;
-                        let r = (i as i16 - 12).pow(2) + (j as i16 - 12).pow(2);
-                        let shade = match kind {
-                            Terrain::Water
-                            | Terrain::Surface(
-                                cco_core::landscape::Surface::DeepWater
-                                | cco_core::landscape::Surface::ShallowWater
-                                | cco_core::landscape::Surface::MediumWater,
-                            ) => {
-                                if (j * 3 + i / 4) % 21 < 3 {
-                                    14
-                                } else {
-                                    0
-                                }
-                            }
-                            Terrain::Rock => {
-                                if r > 120 {
-                                    -18
-                                } else if i + j < 19 {
-                                    32
-                                } else if i + j > 28 {
-                                    -10
-                                } else {
-                                    8
-                                }
-                            }
-                            Terrain::Oil => {
-                                if (42..80).contains(&r) {
-                                    rgb = [210, 159, 44];
-                                }
-                                0
-                            }
-                            Terrain::Sand | Terrain::Surface(_) => {
-                                if i == 0 || j == 0 {
-                                    -9
-                                } else {
-                                    0
-                                }
-                            }
-                        };
-                        rgb = rgb.map(|v| (i16::from(v) + noise + shade).clamp(0, 255) as u8);
-                    }
-                    pixels[at][..3].copy_from_slice(&rgb);
-                }
-            }
-        }
-    }
-}
-
 /// Refresh terrain when visibility changes or the setup preview switches maps.
 #[allow(clippy::too_many_arguments)]
 pub fn refresh(
@@ -248,6 +175,7 @@ pub fn refresh(
     radar: Res<Radar>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Vec<Fog>>,
+    mut painter: Local<crate::terrain::Painter>,
     mut terrain: Local<Option<cco_core::Map>>,
     mut label: Single<&mut Text, With<Status>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
@@ -260,11 +188,12 @@ pub fn refresh(
         .collect();
     let switched = terrain.is_none() || (w.tick() == 0 && terrain.as_ref() != w.map());
     if switched {
+        last.clear();
         *terrain = w.map().cloned();
         **plane_transform = plane(dim);
     }
-    if fog != *last || switched {
-        paint(w, &mut images.get_mut(&ground.0).unwrap(), me);
+    if fog != *last {
+        painter.paint(w, &mut images.get_mut(&ground.0).unwrap(), me, &last);
         *last = fog;
     }
     let status = if game.playback {
@@ -478,7 +407,7 @@ mod tests {
             let map = cco_core::Map::rectangle(24, w, h).unwrap();
             let game = Replay::battlefield(map, 9).unwrap();
             let mut ground = image(1);
-            paint(game.world(), &mut ground, 0);
+            crate::terrain::Painter::default().paint(game.world(), &mut ground, 0, &[]);
             assert_eq!(
                 ground.width() * u32::from(h),
                 ground.height() * u32::from(w)

@@ -5,6 +5,15 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M21
+
+The [terrain tests](terrain.md#rendering-and-verification) compare
+incremental rendering with a full repaint, hide undiscovered shoreline
+information and exercise transparent, opaque, oversized, nonsquare and
+invalid images. The [ford capture](terrain.png) uses generated materials.
+The portable test exercises a native live match, legacy replays and a
+newly prepared ford. The latter must match the M20 hash at tick 365.
+
 ## M20
 
 New recordings use two ticks per ground step. Travel, boarding and the

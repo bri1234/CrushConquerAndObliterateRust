@@ -1,4 +1,4 @@
-//! Shared terrain colors for the editor, minimap and playable ground.
+//! Shared terrain colors for the editor and minimap.
 use cco_core::landscape::{Surface, Surface::*};
 
 /// Temporary project colors. The second palette shows ground passability.

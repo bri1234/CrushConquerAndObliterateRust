@@ -44,6 +44,16 @@ try {
         Copy-Item -LiteralPath $source -Destination $target
     }
 
+    # Optional project textures. Do not copy arbitrary files from the art directory.
+    $terrain = Join-Path $bundle 'assets/terrain'
+    [IO.Directory]::CreateDirectory($terrain) | Out-Null
+    foreach ($material in 'sand','dirt','rock','cliff','trees','grass','road','swamp','shallow','water','deep','slope','tunnel','oil') {
+        $path = "crates/cco_game/assets/terrain/$material.png"
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            Copy-Item -LiteralPath $path -Destination $terrain
+        }
+    }
+
     # Include build dependencies as well as runtime dependencies. Index packages
     # without bundled license files explicitly for follow-up before distribution.
     $notices = Join-Path $bundle 'THIRD-PARTY.txt'

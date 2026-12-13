@@ -10,7 +10,7 @@ use std::{
 const MANIFEST: &str = include_str!("../assets.sha256");
 
 /// An installed bundle always takes precedence over inherited developer settings.
-fn root() -> io::Result<PathBuf> {
+pub(crate) fn root() -> io::Result<PathBuf> {
     let mut dir = env::current_exe()?;
     dir.pop();
     if !dir.join("assets").is_dir()

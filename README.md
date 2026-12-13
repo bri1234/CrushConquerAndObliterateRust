@@ -6,6 +6,11 @@ and [map format and navigation rules](docs/navigation.md).
 
 ![Series 9 base with turbine, maintenance depot, SysTech and Reaper](docs/roster.png)
 
+The [terrain guide](docs/terrain.md) shows how to install optional original
+PNGs. Try the ford with `cargo run --locked -- fixtures/v4-ford.json`.
+New matches use two ticks per ground step. A compact group of SysTechs
+can share up to four positions on one tile.
+
 During a match, press **F** to cycle formations and **P** to choose sites
 for the converter and factory. **Tab** shows [advanced production](docs/skirmish.md#advanced-orders).
 Place a turbine or depot with **5** or **6**. Train a Reaper or SysTech
@@ -75,7 +80,7 @@ Use the [offline map importer](docs/map-import.md) to convert local LPS and
 LPM files into rectangular terrain documents. The editor shows terrain,
 movement access, oil and explicit start locations using temporary colors.
 In skirmish setup press **C** to choose a local map. Use Page Up or Page Down
-to browse, then click a row or press **1–8**. Check the preview and press
+to browse, then click a row or press **1â€“8**. Check the preview and press
 **Enter**. Both single-player and multiplayer layouts support two-seat
 skirmishes. See [scenario rules](docs/map-import.md#play-a-skirmish).
 
