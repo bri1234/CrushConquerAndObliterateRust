@@ -177,6 +177,7 @@ pub fn capture(
     }
     if smoke && game.playback && game.replay.world().skirmish().is_some() {
         let (tick, capture) = match mode.as_ref().and_then(|v| v.to_str()) {
+            Some("defenses") => (186, "target/defenses.png"),
             Some("industry") => (216, "target/industry.png"),
             Some("roster") => (170, "target/roster.png"),
             Some("airlift") => (72, "target/airlift.png"),

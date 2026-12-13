@@ -5,6 +5,24 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M24 through M26
+
+The package verifier runs the industry and defenses demonstrations graphically
+and the research scenario headlessly. Use `./scripts/check-replays.ps1` for
+independent debug and release comparisons with checkpoint recovery.
+
+| Recording | Tick | State hash | Additional coverage |
+| --- | ---: | --- | --- |
+| industry | 220 | `6e7b5ba03418c5ef` | Macro factory in progress at tick 85, separate factory exits |
+| research | 210 | `50551f0a7a748a6d` | Lab research active at tick 67, oil transfer and unit timings |
+| defenses | 215 | `d72f62c6bebfe65f` | Partly damaged wall at tick 195, two towers and four independent wall segments |
+
+Core tests compare a resumed game with uninterrupted play and check the
+last simultaneous pulse of a destroyed tower. Loopback tests send research
+orders and repeated wall placements from the guest. The standard AI league
+still uses the original roster. Automated base planning and balance tuning
+are separate work.
+
 ## M23
 
 Run `cargo test --locked -p cco_game review::` to compare replay seeks

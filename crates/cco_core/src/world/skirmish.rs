@@ -66,26 +66,47 @@ pub enum Product {
     Seeder,
     Bulwark,
     Radiator,
+    Wall,
+    ArcTower,
+    SolarTower,
     Research(Upgrade),
 }
 
 impl Product {
-    /// All structures that can have a live preview and a persistent model.
-    pub const BUILDINGS: [Self; 6] = [
+    /// Every structure with a construction preview and a persistent model.
+    pub const BUILDINGS: [Self; 9] = [
         Self::Converter,
         Self::Factory,
         Self::Turbine,
         Self::Depot,
         Self::Lab,
         Self::MacroFactory,
+        Self::Wall,
+        Self::ArcTower,
+        Self::SolarTower,
     ];
+
+    /// Defenses are repeatable one-cell sites, identified by position.
+    pub fn defense(self) -> bool {
+        matches!(self, Self::Wall | Self::ArcTower | Self::SolarTower)
+    }
+
+    /// Maximum cardinal distance for automatic defense fire.
+    pub fn tower_range(self) -> Option<u8> {
+        match self {
+            Self::ArcTower => Some(4),
+            Self::SolarTower => Some(6),
+            _ => None,
+        }
+    }
 
     /// Additional sites always need an explicit location.
     pub fn needs_site(self) -> bool {
-        matches!(
-            self,
-            Self::Turbine | Self::Depot | Self::Lab | Self::MacroFactory
-        )
+        self.defense()
+            || matches!(
+                self,
+                Self::Turbine | Self::Depot | Self::Lab | Self::MacroFactory
+            )
     }
 
     /// The advanced page is shared by Series 9 and its temporary stand-ins.
@@ -172,7 +193,12 @@ impl Side {
         self.credits.0
     }
 
-    /// Find a paid or completed building by its unique role.
+    /// All foundations in purchase order, including repeated defenses.
+    pub fn buildings(&self) -> impl Iterator<Item = &Building> {
+        self.buildings.iter()
+    }
+
+    /// Find the first matching foundation. Use buildings() for defenses.
     pub fn building(&self, item: Product) -> Option<&Building> {
         self.buildings
             .iter()
@@ -240,8 +266,9 @@ impl Side {
         if let Product::Research(tech) = item {
             return self.upgraded(tech);
         }
-        self.building(item)
-            .is_some_and(|b| b.state == BuildingState::Operational)
+        self.buildings
+            .iter()
+            .any(|b| b.product() == item && b.state == BuildingState::Operational)
     }
 
     /// The script and all four planners use the same legal opening.
@@ -267,7 +294,7 @@ impl Side {
                 return Some("Research already queued");
             }
         }
-        if self.building(item).is_some() {
+        if !item.defense() && self.building(item).is_some() {
             return Some("Site already ordered");
         }
         if let Some(&needed) = spec.requires.iter().find(|&&req| !self.built(req)) {
@@ -372,6 +399,15 @@ impl World {
             frame.service_units();
         }
         frame.field.update(frame.units);
+        for (p, side) in frame.battle.sides.iter().enumerate() {
+            for b in side.buildings() {
+                if b.state == BuildingState::Operational
+                    && let Some(r) = b.product().tower_range()
+                {
+                    frame.field.watch(p, b.site.at, r);
+                }
+            }
+        }
         frame.battle.check_outcome(completed_ticks, events);
     }
 }
@@ -410,6 +446,7 @@ mod tests {
             .buildings
             .push(Building {
                 state: BuildingState::Operational,
+                health: None,
                 custom: true,
                 site: Site {
                     at: Tile(6, 8),

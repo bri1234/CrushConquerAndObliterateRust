@@ -4,14 +4,14 @@ use crate::{
     visuals::{Visual, roster},
 };
 use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanceReady};
-use cco_core::{Faction, Fog, Product, Tile};
+use cco_core::{BuildingState, Faction, Fog, Tile};
 use std::collections::HashMap;
 /// A stable visual identity independent of Bevy entity allocation.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Actor {
     Mobile(u32),
     Base(Tile),
-    Site(u8, Product),
+    Site(u8, Tile),
     Tanker(u8),
 }
 
@@ -169,18 +169,21 @@ pub(crate) fn sync(
     if let Some(b) = battle {
         for p in 0..=1 {
             let side = &b.sides[p as usize];
-            for item in Product::BUILDINGS {
-                let Some((t, size)) = b.foundation(p, item) else {
-                    continue;
-                };
+            for building in side
+                .buildings()
+                .filter(|b| b.state() == BuildingState::Operational)
+            {
+                let item = building.product();
+                let size = side.faction.product(item).size;
+                let t = building.site().at;
                 let offset = (size as f32 - 1.) * 0.5;
-                if side.built(item) && world.fog(game.player(), t) == Fog::Visible {
+                if world.fog(game.player(), t) == Fog::Visible {
                     let Some(visual) = team(p).product(item) else {
                         error!("Missing visual for structure {item:?}");
                         continue;
                     };
                     draw(
-                        Actor::Site(p, item),
+                        Actor::Site(p, t),
                         p,
                         visual,
                         field::position(t) + Vec3::new(offset, 0., offset),

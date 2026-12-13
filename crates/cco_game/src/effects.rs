@@ -97,7 +97,44 @@ pub fn show(
     }
     let world = game.replay.world();
     if let Some(b) = world.skirmish() {
-        for item in Product::BUILDINGS {
+        // Repeatable sites use their tile as identity. Never draw enemy
+        // construction plans or bars for contacts outside current sight.
+        for (p, side) in b.sides.iter().enumerate() {
+            let mut active = side.queue.front().map(|j| j.product);
+            for site in side.buildings().filter(|s| s.product().defense()) {
+                let t = site.site().at;
+                if let Some(hp) = site.health() {
+                    if world.fog(me, t) != Fog::Visible {
+                        continue;
+                    }
+                    let ratio =
+                        f32::from(hp) / f32::from(side.faction.product(site.product()).health);
+                    if ratio < 1. {
+                        let top = position(t) + Vec3::Y * 1.25;
+                        let half = Vec3::new(0.3, 0., -0.3);
+                        gizmos.line(top - half, top + half, Color::BLACK);
+                        gizmos.line(
+                            top - half,
+                            top - half + half * 2. * ratio,
+                            Color::srgb(1. - ratio, ratio, 0.16),
+                        );
+                    }
+                } else if p == me as usize {
+                    let color = if active == Some(site.product()) {
+                        active = None;
+                        Color::srgb(1., 0.77, 0.2)
+                    } else {
+                        Color::srgb(0.14, 0.9, 1.)
+                    };
+                    gizmos.cube(
+                        Transform::from_translation(position(t) + Vec3::Y * 0.05)
+                            .with_scale(Vec3::new(0.95, 0.03, 0.95)),
+                        color,
+                    );
+                }
+            }
+        }
+        for item in Product::BUILDINGS.into_iter().filter(|p| !p.defense()) {
             if !b.sides[me as usize].built(item)
                 && (!controls.manual
                     || b.sides[me as usize].queue.iter().any(|j| j.product == item))

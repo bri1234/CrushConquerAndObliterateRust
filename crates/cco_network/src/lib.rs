@@ -17,7 +17,7 @@ use std::{
 };
 use wire::Wire;
 
-const PROTOCOL: u16 = 8;
+const PROTOCOL: u16 = 9;
 /// Shared fixed rate for the network contract and the graphical client.
 pub const TICK_HZ: u8 = 5;
 /// Bound total stored orders to keep a complete recording below the CLI's read limit.

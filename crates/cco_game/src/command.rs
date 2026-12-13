@@ -188,6 +188,14 @@ const PAGES: &[(&str, &[Shortcut])] = &[
             (KeyCode::KeyO, "O", Product::Research(Upgrade::Overhaul)),
         ],
     ),
+    (
+        "Defense",
+        &[
+            (KeyCode::KeyZ, "Z", Product::Wall),
+            (KeyCode::KeyT, "T", Product::ArcTower),
+            (KeyCode::KeyG, "G", Product::SolarTower),
+        ],
+    ),
 ];
 
 /// Process the chosen row before world input. Freeze simulation and interpolation together.

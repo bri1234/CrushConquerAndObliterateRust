@@ -197,6 +197,15 @@ pub fn input(
         .ok()
         .and_then(|r| r.plane_intersection_point(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)))
         .and_then(|p| field::tile(p, dim));
+    if let Some(t) = ground.filter(|_| radar.is_none() && state.placing.is_none())
+        && let Some(b) = game.replay.world().skirmish()
+        && let Some(site) = b.sides[me as usize]
+            .buildings()
+            .find(|s| s.site().at == t && s.health().is_some())
+        && let Some(range) = site.product().tower_range()
+    {
+        coverage(&mut gizmos, t, range, dim, Color::srgb(0.35, 0.83, 1.));
+    }
     if let Some(item) = state.placing {
         state.drag = None;
         if buttons.just_pressed(MouseButton::Right) {
@@ -398,6 +407,9 @@ fn placement(
             .with_scale(Vec3::new(edge, 0.24, edge)),
         tint,
     );
+    if let Some(radius) = item.tower_range() {
+        coverage(gizmos, at, radius, w.map().unwrap().dimensions(), tint);
+    }
     let site = match plan {
         Err(reason) => {
             game.feedback = reason.to_string();
@@ -425,6 +437,32 @@ fn placement(
         }
         state.placing = None;
         game.feedback = "Site requested".into();
+    }
+}
+
+/// Outline the exact tile boundaries of the cardinal range. Clip the
+/// outline to the same map limits as the simulation.
+fn coverage(gizmos: &mut Gizmos, center: Tile, radius: u8, [width, height]: [u8; 2], color: Color) {
+    let r = i16::from(radius);
+    let inside = |x: i16, y: i16| {
+        (0..i16::from(width)).contains(&x)
+            && (0..i16::from(height)).contains(&y)
+            && (x - i16::from(center.0)).abs() + (y - i16::from(center.1)).abs() <= r
+    };
+    for y in i16::from(center.1) - r..=i16::from(center.1) + r {
+        for x in i16::from(center.0) - r..=i16::from(center.0) + r {
+            if !inside(x, y) {
+                continue;
+            }
+            let point = field::position(Tile(x as u8, y as u8)) + Vec3::Y * 0.06;
+            for (dx, dy) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+                if !inside(x + dx, y + dy) {
+                    let edge = point + Vec3::new(dx as f32, 0., dy as f32) * 0.5;
+                    let tangent = Vec3::new(dy as f32, 0., -dx as f32) * 0.5;
+                    gizmos.line(edge - tangent, edge + tangent, color);
+                }
+            }
+        }
     }
 }
 

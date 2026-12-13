@@ -599,3 +599,29 @@ fn lab_orders_show_progress_and_block_repeats() {
         "Research already queued"
     );
 }
+
+#[test]
+fn defensive_page_exposes_all_sites_and_opens_a_wall_preview() {
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Digit1);
+    for _ in 0..15 {
+        app.world_mut().run_schedule(FixedUpdate);
+    }
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Tab);
+    }
+    let items = rows(
+        app.world().resource::<Match>(),
+        app.world().resource::<Controls>(),
+    );
+    assert_eq!(
+        items.iter().filter(|r| r.text.contains("active")).count(),
+        3
+    );
+    press(&mut app, KeyCode::KeyZ);
+    assert_eq!(
+        app.world().resource::<Controls>().placing,
+        Some(Product::Wall)
+    );
+}

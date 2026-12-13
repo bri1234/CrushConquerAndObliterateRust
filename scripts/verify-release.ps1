@@ -126,6 +126,15 @@ if ($industry -notmatch '(?m)^220 6e7b5ba03418c5ef ') {throw 'Industry replay mi
 if ((Get-Item -LiteralPath (Join-Path $work 'target/industry.png')).Length -lt 1024) {throw 'Missing industry capture'}
 Write-Output 'Verified both factories and all three additional mobile roles.'
 
+Copy-Item -LiteralPath (Join-Path $root 'fixtures/research.json') -Destination (Join-Path $work 'target/research.json')
+$research = Complete-CcoCheck (Start-CcoCheck 'research' 'target/research.json' 'release' 'cco_headless.exe')
+if ($research -notmatch '(?m)^210 50551f0a7a748a6d ') {throw 'Research replay mismatch'}
+Copy-Item -LiteralPath (Join-Path $root 'fixtures/defenses.json') -Destination (Join-Path $work 'target/defenses.json')
+$defenses = Complete-CcoCheck (Start-CcoCheck 'defenses' 'target/defenses.json' 'defenses')
+if ($defenses -notmatch '(?m)^215 d72f62c6bebfe65f ') {throw 'Defense replay mismatch'}
+if ((Get-Item -LiteralPath (Join-Path $work 'target/defenses.png')).Length -lt 1024) {throw 'Missing defense capture'}
+Write-Output 'Verified lab upgrades, four wall segments and two towers.'
+
 # Verify queued movement in the simulator and a complete flight in the graphical client.
 Copy-Item -LiteralPath (Join-Path $root 'fixtures/waypoints.json') -Destination (Join-Path $work 'target/waypoints.json')
 $route = Complete-CcoCheck (Start-CcoCheck 'waypoints' 'target/waypoints.json' 'release' 'cco_headless.exe')

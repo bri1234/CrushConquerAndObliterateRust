@@ -84,6 +84,11 @@ fn reveal(grid: Grid, fog: &mut [Fog], at: Tile, radius: u8) {
 }
 
 impl Field {
+    /// Surviving watchtowers supplement normal unit and base vision.
+    pub(super) fn watch(&mut self, player: usize, at: Tile, radius: u8) {
+        reveal(self.map.grid(), &mut self.fog[player], at, radius);
+    }
+
     /// Retain discovered terrain and discard stale contacts.
     pub(super) fn update(&mut self, units: &[Unit]) {
         for grid in &mut self.fog {

@@ -17,7 +17,7 @@ pub struct Roster {
     factory: Visual,
     scout: Visual,
     striker: Visual,
-    advanced: Option<[Visual; 10]>,
+    advanced: Option<[Visual; 13]>,
 }
 
 impl Roster {
@@ -39,6 +39,9 @@ impl Roster {
             Product::Seeder => self.advanced?[7],
             Product::Bulwark => self.advanced?[8],
             Product::Radiator => self.advanced?[9],
+            Product::Wall => self.advanced?[10],
+            Product::ArcTower => self.advanced?[11],
+            Product::SolarTower => self.advanced?[12],
         })
     }
 
@@ -69,11 +72,14 @@ const SERIES9: Roster = Roster {
         model("series9/schnitter.glb", 0.44, Some(0)),
         model("series9/systech.glb", 0.43, Some(0)),
         model("series9/transportgleiter.glb", 0.40, Some(0)),
-        model("series9/schuppen.glb", 0.23, None),
+        model("series9/schuppen.glb", 0.18, None),
         model("series9/makroboterfabrik.glb", 0.24, None),
         model("series9/saatstreuer.glb", 0.39, Some(0)),
         model("series9/robopanzer.glb", 0.38, Some(0)),
         model("series9/radiator.glb", 0.46, Some(0)),
+        model("series9/grenzwall.glb", 0.77, None),
+        model("series9/blitzgenerator.glb", 0.335, None),
+        model("series9/solarverstaerker.glb", 0.59, None),
     ]),
     hq: model("series9/rechenzentrum.glb", 1. / 4.4, None),
     converter: model("series9/energiekonverter.glb", 0.245, None),
@@ -98,11 +104,14 @@ static SURVIVORS: Roster = Roster {
         model("survivors/schnitter.glb", 0.44, Some(0)),
         model("survivors/systech.glb", 0.43, Some(0)),
         model("survivors/transportgleiter.glb", 0.40, Some(0)),
-        model("survivors/schuppen.glb", 0.23, None),
+        model("survivors/schuppen.glb", 0.18, None),
         model("survivors/makroboterfabrik.glb", 0.24, None),
         model("survivors/saatstreuer.glb", 0.39, Some(0)),
         model("survivors/robopanzer.glb", 0.38, Some(0)),
         model("survivors/radiator.glb", 0.46, Some(0)),
+        model("survivors/grenzwall.glb", 0.77, None),
+        model("survivors/blitzgenerator.glb", 0.335, None),
+        model("survivors/solarverstaerker.glb", 0.59, None),
     ]),
     hq: SERIES9.hq.with_file("survivors/rechenzentrum.glb"),
     converter: SERIES9
@@ -122,11 +131,14 @@ static MUTANTS: Roster = Roster {
         model("mutants/schnitter.glb", 0.44, Some(0)),
         model("mutants/systech.glb", 0.43, Some(0)),
         model("mutants/transportgleiter.glb", 0.40, Some(0)),
-        model("mutants/schuppen.glb", 0.23, None),
+        model("mutants/schuppen.glb", 0.18, None),
         model("mutants/makroboterfabrik.glb", 0.24, None),
         model("mutants/saatstreuer.glb", 0.39, Some(0)),
         model("mutants/robopanzer.glb", 0.38, Some(0)),
         model("mutants/radiator.glb", 0.46, Some(0)),
+        model("mutants/grenzwall.glb", 0.77, None),
+        model("mutants/blitzgenerator.glb", 0.335, None),
+        model("mutants/solarverstaerker.glb", 0.59, None),
     ]),
     hq: SERIES9.hq.with_file("mutants/rechenzentrum.glb"),
     converter: SERIES9.converter.with_file("mutants/energiekonverter.glb"),
@@ -176,6 +188,9 @@ mod tests {
                 Product::Seeder,
                 Product::Bulwark,
                 Product::Radiator,
+                Product::Wall,
+                Product::ArcTower,
+                Product::SolarTower,
             ] {
                 assert_eq!(
                     roster(faction).product(product).is_some(),
@@ -193,7 +208,7 @@ mod tests {
         ] {
             let paths: Vec<_> = roster(faction).all().map(|visual| visual.file).collect();
             assert!(paths.iter().all(|path| path.starts_with(prefix)));
-            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 16);
+            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 19);
         }
     }
 

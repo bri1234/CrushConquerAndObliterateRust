@@ -49,6 +49,7 @@ impl World {
                     side.buildings.push(Building {
                         site,
                         state: BuildingState::UnderConstruction,
+                        health: None,
                         custom,
                     });
                 }
@@ -63,8 +64,13 @@ impl World {
                 let Some(job) = side.queue.pop_back() else {
                     return false;
                 };
-                side.buildings
-                    .retain(|b| Product::from(b.site.kind) != job.product);
+                // Cancel the newest matching foundation. Older instances can
+                // already be operational or waiting ahead of this order.
+                if let Some(i) = side.buildings.iter().rposition(|b| {
+                    b.product() == job.product && b.state == BuildingState::UnderConstruction
+                }) {
+                    side.buildings.remove(i);
+                }
                 side.credits.0 += side.price(job.product);
                 events.push(Event::Cancelled(p, job.product));
             }
@@ -124,9 +130,12 @@ impl BattleTick<'_> {
                 let building = side
                     .buildings
                     .iter_mut()
-                    .find(|b| b.site.kind == kind)
+                    .find(|b| b.site.kind == kind && b.state == BuildingState::UnderConstruction)
                     .expect("queued construction reserves its site");
                 building.state = BuildingState::Operational;
+                if item.defense() {
+                    building.health = Some(Health(side.faction.product(item).health));
+                }
                 building.site.at
             }
             ProductionKind::Research(tech) => {

@@ -273,7 +273,7 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
         }
         for &(key, label, item) in PAGES[page].1 {
             let name = us.faction.product(item).name;
-            let state = if us.built(item) {
+            let state = if !item.defense() && us.built(item) {
                 "Done".to_owned()
             } else {
                 us.price(item).to_string()
@@ -283,6 +283,18 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
                 key,
                 Intent::Order(Action::Purchase(item)),
             );
+            if item.defense() {
+                let count = us
+                    .buildings()
+                    .filter(|b| b.product() == item && b.health().is_some())
+                    .count();
+                let detail = match item.tower_range() {
+                    Some(r) => format!("Range {r} / {count} active"),
+                    None => format!("{} HP / {count} active", us.faction.product(item).health),
+                };
+                row.text.push_str(&format!("\n{detail}"));
+                row.height = 46.;
+            }
             if let Product::Research(tech) = item {
                 use cco_core::Upgrade::*;
                 let bonus = match tech {

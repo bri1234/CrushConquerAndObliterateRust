@@ -4,7 +4,7 @@ This is a local release candidate for Windows x86-64. Use a current graphics
 driver with Vulkan or DirectX 12 support. Extract the entire ZIP into a writable
 folder. Keep the two executables, assets and documentation together.
 Open **cco_game.exe** and press **Enter** for a Series 9 skirmish. The game
-loads its 51 verified GLBs beside the executable. Rust, Blender, .NET and
+loads its 60 verified GLBs beside the executable. Rust, Blender, .NET and
 the original game files are not part of the runtime setup.
 
 ## Play
@@ -30,6 +30,8 @@ glider to board. Select the glider, right-click its destination and press
 Press **Tab** to cycle production pages. **J** places the lab and **K**
 the macro factory. **N**, **V** and **Y** train additional units. Research
 refining with **R**, automation with **E** and depot overhaul with **O**.
+**Z** places a wall, **T** an arc tower and **G** a solar tower. Hover
+over your tower to inspect coverage. See docs/skirmish.md for requirements.
 During a match **F** cycles compact, line and column formations. Drag to select and right-click to move. **Shift + right click** appends a waypoint. **H** halts a selection. **Q** sends
 combat units to the opposing headquarters. **X** cancels the last purchase.
 Pan with **WASD**, zoom with the wheel and change projection with **I**.

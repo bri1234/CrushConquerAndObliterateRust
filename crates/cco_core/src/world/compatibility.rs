@@ -56,6 +56,8 @@ struct SideRecord<'a> {
     cargo: u16,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     upgrades: &'a Vec<crate::Upgrade>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    defenses: Vec<(Tile, u8)>,
 }
 
 impl<'a> From<&'a Side> for SideRecord<'a> {
@@ -74,6 +76,10 @@ impl<'a> From<&'a Side> for SideRecord<'a> {
             phase: s.phase,
             cargo: s.cargo,
             upgrades: &s.upgrades,
+            defenses: s
+                .buildings()
+                .filter_map(|b| Some((b.site().at, b.health()?)))
+                .collect(),
         }
     }
 }

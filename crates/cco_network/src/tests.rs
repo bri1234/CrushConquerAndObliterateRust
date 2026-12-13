@@ -515,3 +515,32 @@ fn remote_lab_research_is_local_to_the_guest() {
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
     assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
 }
+
+#[test]
+fn repeated_defense_orders_round_trip_on_both_peers() {
+    let mut p = Pair::running();
+    assert!(
+        p.guest
+            .queue(&[Intent::Action(Action::Purchase(Product::Converter))])
+    );
+    for _ in 0..20 {
+        p.advance();
+    }
+    let orders =
+        [Tile(15, 14), Tile(15, 13)].map(|at| Intent::Action(Action::Place(Product::Wall, at)));
+    assert!(p.guest.queue(&orders));
+    for _ in 0..15 {
+        p.advance();
+    }
+    assert_eq!(
+        p.blue.world().skirmish().unwrap().sides[1]
+            .buildings()
+            .filter(|b| b.product() == Product::Wall && b.health() == Some(32))
+            .count(),
+        2
+    );
+    assert_eq!(p.blue.state_hash(), p.red.state_hash());
+    let mut replay = Replay::parse(&p.red.completed_recording().unwrap()).unwrap();
+    while replay.step().is_some() {}
+    assert_eq!(p.blue.state_hash(), replay.state_hash());
+}

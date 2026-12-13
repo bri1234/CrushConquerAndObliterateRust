@@ -18,6 +18,10 @@ the Seeder, Bulwark and Radiator. Try `fixtures/industry.json`.
 [Lab research](docs/skirmish.md#lab-research) uses **R** for refining,
 **E** for automation and **O** for the depot overhaul during a match.
 
+[Base defense](docs/skirmish.md#base-defense) adds **Z** for walls,
+**T** for arc towers and **G** for solar towers. Hover over your towers
+to inspect coverage. Try `cargo run --locked -- fixtures/defenses.json`.
+
 During a match, press **F** to cycle formations and **P** to choose sites
 for the converter and factory. **Tab** shows [advanced production](docs/skirmish.md#advanced-orders).
 Place a turbine or depot with **5** or **6**. Train a Reaper or SysTech

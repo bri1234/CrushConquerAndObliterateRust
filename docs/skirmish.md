@@ -161,6 +161,38 @@ to a whole tick. Construction and research receive neither speed bonus.
 The current bots continue to use their existing production plans.
 See `fixtures/research.json` for a complete progression.
 
+## Base defense
+
+![Arc and solar towers beside a four-segment wall](defenses.png)
+
+Use **Tab** to show Defense, or press a shortcut directly. Left-click
+to commit a valid one-tile site. Repeat for each wall segment or tower.
+**Esc** or right-click cancels the preview. **X** refunds the newest
+queued job. Older and completed sites remain in place. The command panel
+shows how many are operational. Hover over an owned tower to see the same
+tile boundary as in the placement preview.
+
+| Key | Site | Needs | Credits | Ticks | HP | Range | Damage per pulse |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Z | Wall | Converter | 15 | 4 | 32 | — | — |
+| T | Arc tower | Factory | 55 | 14 | 25 | 4 | 5 |
+| G | Solar tower | Lab and turbine | 75 | 17 | 18 | 6 | 3 |
+
+The normal sight, occupancy and connectivity checks apply to every paid
+site. Keep oil lanes, factory exits and a route between starting positions
+clear. A foundation reserves its tile immediately. Hit points and defensive
+effects start at completion. Towers supplement vision with a circular
+radius. Their engagement range uses cardinal distance and a diamond-shaped
+outline. Walls block movement, while vision and fire pass over them.
+
+Every five ticks, each tower selects the nearest enemy unit, breaking
+ties by stable ID. Mobile units prefer opposing units, then defenses within
+three steps, then the enemy HQ. Equal-distance defenses use purchase order.
+Damage is simultaneous, including the last pulse of a destroyed tower.
+A destroyed defense frees its tile. Earlier economic buildings retain
+their existing rules. The automated opponent can attack defenses but does
+not yet design its own base. Run `fixtures/defenses.json` for a demonstration.
+
 ## Save and resume
 
 Press **F5** during an offline skirmish or use **Save game** in the

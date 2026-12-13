@@ -72,7 +72,7 @@ cargo run --locked -- --join 127.0.0.1:47690 local-maps/multiplayer/mlti_01.json
 
 The Rust transport uses TCP with a four-byte big-endian size followed by
 1 to 16,384 bytes of JSON. A partial read or write can span multiple renders.
-The two clients compare protocol 8, replay and snapshot versions, faction pair, ruleset,
+The two clients compare protocol 9, replay and snapshot versions, faction pair, ruleset,
 SHA-256 of the reserialized map, seed, five ticks per second and the initial
 state hash. Both peers must exchange ready messages after these checks.
 
@@ -101,7 +101,11 @@ are tied to the full input digest. Restoration checks the schema, ruleset,
 checksum and reconstructed state at the saved tick. Future incompatible rule
 changes require a new ruleset number even if the JSON layout stays the same.
 
-Replay v3 used ruleset 2. New games use replay and checkpoint v4, ruleset 3 and protocol 8 for [subcell movement](navigation.md#movement-and-sight). Both peers validate the same ordered pair before starting.
+Replay v3 used ruleset 2. New games use replay and checkpoint v4, ruleset 3 and protocol 9.
+Protocol 6 introduced [subcell movement](navigation.md#movement-and-sight).
+Protocols 7, 8 and 9 extend the command vocabulary with industry, research
+and repeatable defenses. Earlier recordings retain their existing fields
+and timing. A recording containing new products requires a compatible build. Both peers validate the same ordered pair before starting.
 
 The C# reference compares periodic hashes in `LockstepMatchController`.
 The Rust implementation compares every tick to locate the first mismatch.

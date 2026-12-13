@@ -337,12 +337,16 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8, preview: 
             } else {
                 [255, 65, 41]
             };
-            for product in cco_core::Product::BUILDINGS {
-                let Some((t, size)) = battle.foundation(p, product) else {
-                    continue;
-                };
-                if side.built(product) && w.fog(me, t) == Fog::Visible {
-                    dot(t, usize::from(size) + 1, color);
+            for site in side.buildings() {
+                let t = site.site().at;
+                if site.state() == cco_core::BuildingState::Operational
+                    && w.fog(me, t) == Fog::Visible
+                {
+                    dot(
+                        t,
+                        usize::from(side.faction.product(site.product()).size) + 1,
+                        color,
+                    );
                 }
             }
             if let Some(t) = battle.tanker(p)

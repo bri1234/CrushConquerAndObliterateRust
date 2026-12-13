@@ -117,6 +117,21 @@ const OVERHAUL: Blueprint = site(
     &[Lab, Depot, Product::Research(Upgrade::Refining)],
 );
 
+const WALL: Blueprint = Blueprint {
+    health: 32,
+    ..site("Wall", 15, 4, 1, &[Converter])
+};
+const ARC: Blueprint = Blueprint {
+    health: 25,
+    damage: 5,
+    ..site("Arc tower", 55, 14, 1, &[Factory])
+};
+const SOLAR: Blueprint = Blueprint {
+    health: 18,
+    damage: 3,
+    ..site("Solar tower", 75, 17, 1, &[Lab, Turbine])
+};
+
 /// Original M4 values, including the production sequence used by the script.
 const SERIES9: Rules = Rules {
     name: "Series 9",
@@ -197,6 +212,9 @@ impl Faction {
             Product::Research(Upgrade::Refining) => &REFINING,
             Product::Research(Upgrade::Automation) => &AUTOMATION,
             Product::Research(Upgrade::Overhaul) => &OVERHAUL,
+            Product::Wall => &WALL,
+            Product::ArcTower => &ARC,
+            Product::SolarTower => &SOLAR,
             Lab => &LAB,
             MacroFactory => &MACRO,
             Seeder => &SEEDER,

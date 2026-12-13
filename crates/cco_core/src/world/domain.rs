@@ -97,6 +97,9 @@ pub enum BuildingKind {
     Depot,
     Lab,
     MacroFactory,
+    Wall,
+    ArcTower,
+    SolarTower,
 }
 
 impl From<UnitKind> for Product {
@@ -123,6 +126,9 @@ impl From<BuildingKind> for Product {
             BuildingKind::Depot => Self::Depot,
             BuildingKind::Lab => Self::Lab,
             BuildingKind::MacroFactory => Self::MacroFactory,
+            BuildingKind::Wall => Self::Wall,
+            BuildingKind::ArcTower => Self::ArcTower,
+            BuildingKind::SolarTower => Self::SolarTower,
         }
     }
 }
@@ -154,6 +160,9 @@ impl Product {
             Self::Depot => Structure(BuildingKind::Depot),
             Self::Lab => Structure(BuildingKind::Lab),
             Self::MacroFactory => Structure(BuildingKind::MacroFactory),
+            Self::Wall => Structure(BuildingKind::Wall),
+            Self::ArcTower => Structure(BuildingKind::ArcTower),
+            Self::SolarTower => Structure(BuildingKind::SolarTower),
         }
     }
 }
@@ -165,15 +174,26 @@ pub enum BuildingState {
     Operational,
 }
 
-/// Ownership follows the containing side. Each kind is unique within that side.
+/// Ownership follows the containing side. Defenses are identified by their tile.
 #[derive(Debug)]
 pub struct Building {
     pub(super) site: Site,
     pub(super) state: BuildingState,
     pub(super) custom: bool,
+    pub(super) health: Option<Health>,
 }
 
 impl Building {
+    /// Production identifier of this site, independent of other sites of its kind.
+    pub fn product(&self) -> Product {
+        self.site.kind.into()
+    }
+
+    /// Only operational defenses have separate hit points.
+    pub fn health(&self) -> Option<u8> {
+        self.health.map(|h| h.0)
+    }
+
     /// Position, type and optional supply lane of this structure.
     pub fn site(&self) -> &Site {
         &self.site

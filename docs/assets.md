@@ -7,19 +7,21 @@ collects available top-level notices and declared license files. The list
 includes build dependencies. It is an inventory for review. Check missing
 notices and corresponding source provision before distributing any binaries.
 
-The 51 runtime GLBs include nineteen distinct project-supplied Series 9 exports. The file
+The 60 runtime GLBs include twenty-two distinct project-supplied Series 9 exports. The file
 `crates/cco_game/assets.sha256` (bundle root `assets.sha256`) records the
 SHA-256, runtime path relative to assets and origin relative to models.
 M7 staged the six Series 9 roles. M8 adds six distinct stand-ins for
 [Relay](factions.md) using feuerleitzentrale, oelfoerderanlage,
 makroboterfabrik, radiator, robopanzer and mobile_oelfoerderanlage.
-Survivors and Mutants each have sixteen independent copies of the default
+Survivors and Mutants each have nineteen independent copies of the default
 Series 9 models. The [replacement guide](factions.md#replace-a-placeholder)
 explains how to change one faction at a time.
 M12 adds windturbine, wartungsdepot, schnitter and systech.
 M17 adds transportgleiter with its Flight-loop clip.
 M24 adds schuppen and saatstreuer and shares the existing makroboterfabrik,
 robopanzer and radiator exports with Relay. Each placeholder has its own files.
+M26 adds grenzwall, blitzgenerator and solarverstaerker to all three
+production rosters. No new source art is needed for research.
 TeamColor surfaces and the first clip on each mobile unit as well as the turbine and Relay HQ
 are configured at runtime.
 The M1 fighter preview is excluded. The model tree
