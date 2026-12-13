@@ -82,7 +82,7 @@ pub fn show(
             (Product::Factory, b.sides[me as usize].factory),
         ] {
             if !built {
-                let (t, size) = faction.foundation(item, me).unwrap();
+                let (t, size) = b.layout.foundation(me, faction, item).unwrap();
                 let edge = f32::from(size);
                 let half = (edge - 1.) * 0.5;
                 let center = position(t) + Vec3::new(half, 0.05, half);

@@ -4,7 +4,7 @@ use cco_ai::{BOTS, LEVELS, Profile, league};
 use cco_core::{Map, Replay};
 use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
 
-const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
+const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --generate SEED NEW_FILE | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
 
 /// Load a profile from a bot name or an explicitly provided trained JSON file.
 fn profile(arg: &str) -> Result<Profile, Box<dyn Error>> {
@@ -48,6 +48,9 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
     };
     let map = |i: usize| -> Result<Map, Box<dyn Error>> {
         match args.get(i) {
+            Some(path) if path.starts_with("random:") => {
+                Ok(Map::arena(path["random:".len()..].parse()?))
+            }
             Some(path) => Ok(Map::parse(&read(Path::new(path))?)?),
             None => Ok(Map::basin()),
         }
@@ -66,6 +69,15 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
                 Path::new(args[0]),
                 std::time::Duration::from_millis(millis),
             )?;
+        }
+        Some("--generate") if args.len() == 2 => {
+            let seed = args[0].parse()?;
+            let arena = Map::arena(seed);
+            for p in 0..=1 {
+                cco_ai::Analysis::scan(&arena, p)?;
+            }
+            fs::File::create_new(args[1])?.write_all(&arena.document())?;
+            println!("Saved skirmish map for seed {seed} to {}", args[1]);
         }
         Some("--map") if args.len() == 1 => {
             let mut r = Replay::battlefield(map(0)?, 9)?;

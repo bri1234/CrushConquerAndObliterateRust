@@ -5,7 +5,7 @@ use cco_core::{
     Faction::{self, *},
     Map,
     Product::*,
-    Replay, Skirmish, Tile,
+    Replay, Tile,
 };
 
 fn duel(pair: [Faction; 2]) -> Replay {
@@ -63,7 +63,7 @@ fn relay_requires_works_credits_one_shipment_and_refunds_exactly() {
 fn compact_pumps_free_three_cells_each_but_keep_tanker_lanes() {
     for pair in [[Relay, Series9], [Series9, Relay], [Relay, Relay]] {
         let game = duel(pair);
-        let reserved = Skirmish::reserved_for(pair);
+        let reserved = game.world().skirmish().unwrap().reserved();
         let mut unique = reserved.clone();
         unique.sort_by_key(|t| (t.0, t.1));
         unique.dedup();

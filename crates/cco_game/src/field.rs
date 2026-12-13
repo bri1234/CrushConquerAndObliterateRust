@@ -101,16 +101,21 @@ fn palette(w: &World, t: Tile, me: u8) -> [u8; 3] {
     if fog == Fog::Unknown {
         return [9, 15, 23];
     }
-    let rgb = match w.map().unwrap().terrain(t).unwrap() {
-        Terrain::Sand => [136, 108, 76],
-        Terrain::Rock => [73, 63, 59],
-        Terrain::Oil => [29, 43, 38],
-        Terrain::Water => [33, 92, 114],
-    };
+    let rgb = terrain_color(w.map().unwrap().terrain(t).unwrap());
     if fog == Fog::Explored {
         rgb.map(|c| c / 3)
     } else {
         rgb
+    }
+}
+
+/// Shared radar and ground colors before visibility shading.
+fn terrain_color(terrain: Terrain) -> [u8; 3] {
+    match terrain {
+        Terrain::Sand => [136, 108, 76],
+        Terrain::Rock => [73, 63, 59],
+        Terrain::Oil => [29, 43, 38],
+        Terrain::Water => [33, 92, 114],
     }
 }
 
@@ -173,7 +178,7 @@ pub(crate) fn paint(w: &World, img: &mut Image, me: u8) {
     }
 }
 
-/// Update terrain only after a sight change, keeping GPU uploads independent of FPS.
+/// Refresh terrain when visibility changes or the setup preview switches maps.
 #[allow(clippy::too_many_arguments)]
 pub fn refresh(
     game: Res<Match>,
@@ -182,6 +187,7 @@ pub fn refresh(
     radar: Res<Radar>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Vec<Fog>>,
+    mut terrain: Local<Option<cco_core::Map>>,
     mut label: Single<&mut Text, With<Status>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) {
@@ -190,7 +196,11 @@ pub fn refresh(
     let fog: Vec<_> = (0..SIDE)
         .flat_map(|y| (0..SIDE).map(move |x| w.fog(me, Tile(x, y))))
         .collect();
-    if fog != *last {
+    let switched = w.tick() == 0 && terrain.as_ref() != w.map();
+    if switched {
+        *terrain = w.map().cloned();
+    }
+    if fog != *last || switched {
         paint(w, &mut images.get_mut(&ground.0).unwrap(), me);
         *last = fog;
     }
@@ -206,7 +216,8 @@ pub fn refresh(
         format!("NETWORK   /   TICK {}    WASD  Pan    RMB  Move", w.tick())
     } else if w.skirmish().is_some() {
         format!(
-            "THE BASIN   /   {:02}:{:02}    WASD  Pan    RMB  Move",
+            "{}   /   {:02}:{:02}    WASD  Pan    RMB  Move",
+            game.opponent.arena.title(),
             w.tick() / 300,
             w.tick() / 5 % 60
         )
@@ -220,7 +231,12 @@ pub fn refresh(
         label.0 = status;
     }
     let mut img = images.get_mut(&radar.0).unwrap();
-    draw_radar(w, &controls, &mut img, me);
+    let preview = game.phase == crate::Phase::Setup
+        && matches!(game.opponent.arena, crate::arena::Arena::Random(_));
+    draw_radar(w, &controls, &mut img, me, preview);
+    if preview {
+        return;
+    }
     let (cam, transform) = *camera;
     outline(cam, transform, &mut img);
 }
@@ -257,13 +273,18 @@ fn outline(cam: &Camera, transform: &GlobalTransform, img: &mut Image) {
 }
 
 /// Rebuild the contact layer from current sight without retaining old dots.
-fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8) {
+fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8, preview: bool) {
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
     for y in 0..SIDE {
         for x in 0..SIDE {
             let t = Tile(x, y);
-            let mut color = palette(w, t, me);
-            if w.fog(me, t) == Fog::Visible && w.map().unwrap().terrain(t) == Some(Terrain::Oil) {
+            let terrain = w.map().unwrap().terrain(t).unwrap();
+            let mut color = if preview {
+                terrain_color(terrain)
+            } else {
+                palette(w, t, me)
+            };
+            if (preview || w.fog(me, t) == Fog::Visible) && terrain == Terrain::Oil {
                 color = [255, 190, 49]
             }
             for j in 0..8 {
@@ -286,7 +307,7 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8) {
     for base in w.map().unwrap().bases() {
         let half = base.size / 2;
         let t = Tile(base.at.0 + half, base.at.1 + half);
-        if w.fog(me, t) == Fog::Visible
+        if (preview || w.fog(me, t) == Fog::Visible)
             && w.skirmish()
                 .is_none_or(|b| b.sides[base.owner as usize].hq > 0)
         {
@@ -301,6 +322,9 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8) {
             );
         }
     }
+    if preview {
+        return;
+    }
     if let Some(battle) = w.skirmish() {
         for p in 0..=1 {
             let side = &battle.sides[p as usize];
@@ -313,12 +337,12 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8) {
                 (cco_core::Product::Converter, side.converter),
                 (cco_core::Product::Factory, side.factory),
             ] {
-                let (t, size) = side.faction.foundation(product, p).unwrap();
+                let (t, size) = battle.layout.foundation(p, side.faction, product).unwrap();
                 if built && w.fog(me, t) == Fog::Visible {
                     dot(t, usize::from(size) + 1, color);
                 }
             }
-            if let Some(t) = side.tanker(p)
+            if let Some(t) = battle.tanker(p)
                 && w.fog(me, t) == Fog::Visible
             {
                 dot(t, 2, color);
@@ -348,6 +372,19 @@ mod tests {
     use super::*;
     use cco_core::Replay;
     #[test]
+    fn preview_shows_both_start_sites_without_revealing_them_in_play() {
+        let game = Replay::parse(include_bytes!("../../../fixtures/arena42.json")).unwrap();
+        let mut radar = image(192);
+        let Tile(x, y) = game.world().skirmish().unwrap().layout.home(1);
+        let offset = ((y as usize * 8 + 4) * 192 + x as usize * 8 + 4) * 4;
+        for (preview, rgb) in [(true, [255, 65, 41]), (false, [9, 15, 23])] {
+            draw_radar(game.world(), &Controls::default(), &mut radar, 0, preview);
+            assert_eq!(radar.data.as_ref().unwrap()[offset..offset + 3], rgb);
+            assert_eq!(game.world().fog(0, Tile(x, y)), Fog::Unknown);
+        }
+    }
+
+    #[test]
     fn radar_hides_unknown_and_previously_visible_enemies() {
         let mut game = Replay::parse(include_bytes!("../../../fixtures/crossing.json"))
             .unwrap()
@@ -358,14 +395,14 @@ mod tests {
             let data = image.data.as_ref().unwrap();
             [data[offset], data[offset + 1], data[offset + 2]]
         };
-        draw_radar(game.world(), &Controls::default(), &mut radar, 0);
+        draw_radar(game.world(), &Controls::default(), &mut radar, 0, false);
         assert_eq!(sample(&radar, 15, 11), [255, 65, 41]);
         assert_eq!(sample(&radar, 19, 15), [9, 15, 23]);
         game.move_group(&[1, 2, 3, 4], Tile(4, 5));
         for _ in 0..12 {
             game.step().unwrap();
         }
-        draw_radar(game.world(), &Controls::default(), &mut radar, 0);
+        draw_radar(game.world(), &Controls::default(), &mut radar, 0, false);
         assert_eq!(
             sample(&radar, 15, 11),
             palette(game.world(), Tile(15, 11), 0)

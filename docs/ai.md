@@ -3,7 +3,8 @@
 Run the graphical client with `cargo run --locked`. Press B to change the
 opponent, L to cycle difficulty and Enter to start. Script retains the M4
 baseline. Choosing a level while Script is selected switches to Neon.
-The interactive seed is 9. F9 captures the actual commands from both players.
+The interactive seed is 9 for authored maps. On [random maps](arenas.md)
+the displayed seed controls terrain and AI timing. F9 captures the actual commands from both players.
 
 ## Reproduce a match
 

@@ -1,5 +1,7 @@
 # M3 maps, navigation and input
 
+Use [seeded skirmishes](arenas.md) for a generated match with production and victory conditions.
+
 ## Battlefield format
 
 The [crossing recording](../fixtures/crossing.json) contains a standalone map
@@ -20,7 +22,7 @@ minimap and along world X. Increasing y moves down and along world Z.
 | . | Sand | Free unless occupied |
 | # | Rock | Blocked |
 | ~ | Water | Blocked |
-| o | Oil deposit | Reserved for later harvesting |
+| o | Oil deposit | Reserved for harvesting in skirmishes |
 
 Each base has owner, at and size. Its square extends right and down from
 the anchor. Each spawn has owner and at. Both owners (0 and 1) need at

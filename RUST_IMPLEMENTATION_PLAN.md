@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M8 includes Series 9, Survivors, Mutants and the synthetic Relay test faction. Survivors and Mutants temporarily use independent copies of Series 9 models and share its rules. See the [faction guide](docs/factions.md). Independent clean Windows acceptance for M7 remains open. See [release evidence](docs/verification.md) and [performance](docs/performance.md).
+**Status** — M9 adds [seeded skirmishes](docs/arenas.md) for local, headless and two-player matches. M8 includes Series 9, Survivors, Mutants and the synthetic Relay test faction. Survivors and Mutants temporarily use independent copies of Series 9 models and share its rules. See the [faction guide](docs/factions.md). Independent clean Windows acceptance for M7 remains open. See [release evidence](docs/verification.md) and [performance](docs/performance.md).
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -204,6 +204,25 @@ other available faction. No renderer changes are required for ordinary new model
 tests with repeatable playback. Each placeholder faction has separate model
 paths and a stable replay ID. Replace the copied art and implement the
 distinct economic and technology rules as they become available.
+
+### M9 — Generate playable skirmish maps
+
+- Generate repeatable terrain with paired starting areas, two oil sources,
+  connected crossings and enough space for every supported faction.
+- Derive construction pads, tanker routes, factory exits and HQ targets from
+  map placements. Keep The Basin and the navigation sandbox reproducible.
+- Preview a map in setup, play by seed, export an editable document and
+  support the same map in headless and network matches.
+- Embed resolved maps in recordings and verify recovery from checkpoints.
+
+**Exit criteria** — Seeded maps support harvesting, production, combat and
+victory with AI and human controllers. Independent clients agree on every
+tick. Previous fixtures retain their outcomes.
+
+**Verification** — [M9 checks](docs/verification.md) cover 514 seeds, all
+16 ordered faction pairs, a graphical network match and an AI replay
+restored during a delivery. The generated grid remains 24 by 24 with
+dedicated building sites and nine mirrored starting layouts.
 
 ## Engineering and documentation standards
 

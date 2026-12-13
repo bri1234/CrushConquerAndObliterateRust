@@ -9,6 +9,9 @@ the original game files are not part of the runtime setup.
 
 ## Play
 
+Press **R** in setup to preview a new random map. Press **T** to return
+to The Basin. See docs/arenas.md to reproduce or export the selection.
+
 Use **F** to select blue and **G** to select red before pressing Enter.
 Survivors and Mutants temporarily use the Series 9 models and build order.
 The optional Relay test faction uses other Series 9 models. Build Works
@@ -29,6 +32,9 @@ Run these examples from a PowerShell prompt in the extracted folder.
 .\cco_game.exe
 .\cco_game.exe --factions survivors mutants
 .\cco_game.exe fixtures\network.json
+.\cco_game.exe --random 42
+.\cco_headless.exe --generate 42 arena.json
+.\cco_game.exe --arena arena.json
 .\cco_game.exe --seed 42
 .\cco_game.exe --editor basin-edit.json
 .\cco_headless.exe --inspect fixtures\network.json 80
@@ -54,7 +60,8 @@ multiplayer protocol. In source examples replace `cargo run --locked --` with
 Compare the archive SHA-256 with its sidecar using Get-FileHash. After extracting
 the package run `.\verify-release.ps1` from PowerShell. It verifies all
 listed files and runs a live match, graphical and headless playback and a
-two-client loopback match. It also reproduces a mixed AI duel and plays its recording. The script prints a new temporary directory for
+two-client loopback match. It also plays a mixed AI duel recording and
+checks a second duel on an exported random map. The script prints a new temporary directory for
 logs, screenshots and recordings. It leaves the extracted folder unchanged.
 Run the check on a fresh Windows installation for independent release sign-off.
 

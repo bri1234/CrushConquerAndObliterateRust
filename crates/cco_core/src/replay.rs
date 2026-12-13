@@ -113,8 +113,7 @@ impl Replay {
                 .map
                 .as_ref()
                 .ok_or(Error::Schedule("missing duel map"))?;
-            map.validate_duel()?;
-            world.populate(map.clone());
+            world.populate_duel(map.clone())?;
             world.set_levels(input.levels.ok_or(Error::Schedule("missing difficulty"))?);
         } else if input.levels.is_some() {
             return Err(Error::Schedule("unexpected difficulty"));
@@ -158,9 +157,8 @@ impl Replay {
 
     /// Start a match with two external controllers. All decisions become replay input.
     pub fn duel(map: crate::Map, seed: u64, levels: [crate::Difficulty; 2]) -> Result<Self, Error> {
-        map.validate_duel()?;
         let mut world = World::initial(Scenario::Duel, seed);
-        world.populate(map.clone());
+        world.populate_duel(map.clone())?;
         world.set_levels(levels);
         Ok(Self {
             world,

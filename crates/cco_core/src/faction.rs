@@ -1,6 +1,6 @@
 //! Faction rules. Product roles and player seats are independent of faction identity.
 //! Costs, hit points and five-Hz work durations use integers only.
-use crate::{Product, Tile};
+use crate::Product;
 use serde::{Deserialize, Serialize};
 
 /// Stable recording names. Relay is a synthetic integration faction.
@@ -156,20 +156,6 @@ impl Faction {
             Scout => &r.scout,
             Striker => &r.striker,
         }
-    }
-
-    /// A compact pump occupies only the cell next to the tanker lane.
-    pub fn foundation(self, item: Product, p: u8) -> Option<(Tile, u8)> {
-        let mut at = item.pad(p)?;
-        let size = self.product(item).size;
-        if item == Converter && size == 1 {
-            if p == 0 {
-                at.1 += 1;
-            } else {
-                at.0 += 1;
-            }
-        }
-        Some((at, size))
     }
 
     /// Relay recycles a fraction of a lost robot's chassis when its works is online.

@@ -1,5 +1,5 @@
-//! Grid analysis for the Basin production rules.
-use cco_core::{Faction, MIRROR, Map, Product, SIDE, Skirmish, Terrain, Tile};
+//! Grid analysis for skirmish production rules.
+use cco_core::{Faction, MIRROR, Map, Product, SIDE, Terrain, Tile};
 use std::collections::VecDeque;
 
 /// Static routing and foundation information shared across strategies.
@@ -24,10 +24,11 @@ impl Analysis {
 
     /// Evaluate routes and construction using the selected factions' reservations.
     pub fn for_factions(map: &Map, p: u8, factions: [Faction; 2]) -> Result<Self, &'static str> {
-        if p > 1 || map.validate_duel().is_err() {
-            return Err("invalid Basin layout");
+        if p > 1 {
+            return Err("invalid seat");
         }
-        let reserved = Skirmish::reserved_for(factions);
+        let layout = map.validate_duel().map_err(|_| "invalid skirmish layout")?;
+        let reserved = layout.reserved(factions);
         let open = |t| map.passable(t) && !reserved.contains(&t);
         let start = map.spawns()[p as usize].at;
         let end = map.spawns()[1 - p as usize].at;
@@ -50,23 +51,22 @@ impl Analysis {
         }
         let reachable = |t: Tile| depth[t.1 as usize][t.0 as usize] != u16::MAX;
         let pads = [Product::Converter, Product::Factory].map(|item| {
-            let (Tile(x, y), size) = factions[p as usize].foundation(item, p).unwrap();
+            let (Tile(x, y), size) = layout.foundation(p, factions[p as usize], item).unwrap();
             (x..x + size)
                 .all(|i| (y..y + size).all(|j| map.terrain(Tile(i, j)) == Some(Terrain::Sand)))
         });
-        if !reachable(end) || !reachable(if p == 0 { Tile(8, 14) } else { Tile(15, 9) }) {
+        if !reachable(end) || !reachable(layout.exits(p)[0]) {
             return Err("isolated scout or factory exit");
         }
         let narrow = (0..SIDE)
             .filter(|&y| reachable(Tile(11, y)) && reachable(Tile(12, y)))
             .count()
             < 4;
-        let base = map.bases()[p as usize];
         Ok(Self {
             distance: depth[end.1 as usize][end.0 as usize],
             narrow,
             pads,
-            home: Tile(base.at.0 + 1, base.at.1 + 1),
+            home: layout.home(p),
         })
     }
 }

@@ -5,6 +5,23 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M9 additions
+
+The [seeded skirmish](arenas.md) suite checks 514 seeds for rotation
+symmetry, deterministic generation, editable map round trips, reachability
+and clear sites. All 16 ordered faction pairs produced units, earned income
+and damaged at least one headquarters. The menu and radar tests check
+rerolling, returning to The Basin and hiding the preview during gameplay.
+
+On seed 42 the graphical Survivors versus Mutants loopback run completed
+at tick 185. Both clients agreed on 186 boundaries including tick zero,
+rejected zero commands and wrote identical recordings. A separate Neon
+versus Argon duel ended at tick 385 with hash `7d4c699418238a72` in
+graphical and headless playback. All eleven fixtures matched across debug
+and release with checkpoint recovery. The portable check now generates
+seed 42, loads the exported map and compares the resulting duel recording
+with `fixtures/arena42.json`.
+
 ## M8 additions
 
 The M7 observations below describe the original six-model build. M8 includes
@@ -67,6 +84,6 @@ The game resolved its six GLBs beside the executable.
 | Isometric display, selection, movement and visibility | [Skirmish](skirmish.md) and [navigation](navigation.md) cover the Series 9 GLBs, two camera angles, fog, radar, group orders and tile movement. Smooth subcell simulation remains deferred. |
 | Construction, harvesting, combat and scripted AI | The Basin supports a complete mirror match. Building sites and product choices remain limited. |
 | Lockstep, recording and review | [Network guide](multiplayer.md) covers two trusted peers. The headless inspector and checkpoints support review. No C# recording import, reconnect or public matchmaking. |
-| Random maps and headless matches | Seeded navigation maps are playable. Competitive matches use the Basin or a validated arena preserving its starts and services. Arbitrary generated skirmish layouts remain deferred. |
+| Random maps and headless matches | Seeded skirmishes support AI, multiplayer and map export. The 24 by 24 maps have mirrored starts and dedicated sites. The navigation generator remains available. |
 | AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. Full behavior parity, advanced queues, transport and repairs remain deferred. |
 | Independent assets | Procedural terrain, Bevy font, generated cues and local Series 9 exports. No installation discovery, sprite conversion or legacy readers. Final sound, music, art, further factions and balance tables are outstanding. |

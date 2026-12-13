@@ -96,14 +96,10 @@ impl World {
                 spawn(2, 1, Tile(4, 2));
             }
             Scenario::Combat => spawn(1, 1, Tile(3, 3)),
-            Scenario::Skirmish | Scenario::Duel => {
-                world.populate(
-                    crate::Map::parse(include_bytes!("world/basin.json"))
-                        .expect("validated Basin map"),
-                );
-                world.battle = Some(Skirmish::default());
-            }
-            Scenario::Construction | Scenario::Navigation => {}
+            Scenario::Skirmish => world
+                .populate_duel(crate::Map::basin())
+                .expect("validated Basin map"),
+            Scenario::Construction | Scenario::Navigation | Scenario::Duel => {}
         }
         world
     }

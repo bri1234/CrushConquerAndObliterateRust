@@ -2,7 +2,7 @@
 mod faction;
 pub use faction::{Blueprint, Faction, MIRROR, Rules};
 mod map;
-pub use map::{Base, Brush, Map, SIDE, Spawn, Terrain};
+pub use map::{Base, Brush, Deployment, Map, SIDE, Spawn, Terrain};
 pub use world::navigation::{Contact, Fog};
 mod replay;
 mod world;

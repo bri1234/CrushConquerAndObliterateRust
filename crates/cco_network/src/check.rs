@@ -14,6 +14,13 @@ pub fn demo_order(game: &Replay, player: u8) -> Option<Intent> {
     if tick == 2 + u32::from(side.duration(opening[0])) {
         return Some(Intent::Action(Action::Purchase(opening[1])));
     }
+    if tick == 5 {
+        let home = game.world().skirmish()?.layout.home(player);
+        return Some(Intent::Move {
+            unit: 1 + u32::from(player),
+            to: Tile(if player == 0 { 8 } else { 15 }, home.1),
+        });
+    }
     let intent = demonstration(player, tick)?;
     if let Intent::Action(Action::Purchase(item)) = intent
         && side.blocked(item).is_some()
@@ -30,16 +37,6 @@ fn demonstration(player: u8, tick: u32) -> Option<Intent> {
             Action::Purchase(Product::Striker)
         }
         (0, 121 | 215 | 300 | 400) | (1, 160 | 270 | 360) => Action::Assault,
-        (_, 5) => {
-            return Some(Intent::Move {
-                unit: 1 + u32::from(player),
-                to: if player == 0 {
-                    Tile(8, 11)
-                } else {
-                    Tile(15, 12)
-                },
-            });
-        }
         _ => return None,
     };
     Some(Intent::Action(action))

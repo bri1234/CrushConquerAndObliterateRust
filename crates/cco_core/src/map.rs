@@ -238,28 +238,7 @@ impl Map {
         *self = next;
         Ok(())
     }
-
-    /// Check the fixed service lanes, production pads and oil sources used in duel mode.
-    pub fn validate_duel(&self) -> Result<(), Error> {
-        self.validate()?;
-        let original = Self::basin();
-        if self.bases != original.bases || self.spawns != original.spawns {
-            return Err(Error::Schedule(
-                "duels require the original Basin bases and spawns",
-            ));
-        }
-        for t in crate::Skirmish::default().reserved().into_iter().chain([
-            Tile(1, 8),
-            Tile(22, 15),
-            Tile(8, 14),
-            Tile(15, 9),
-        ]) {
-            if self.terrain(t) != original.terrain(t) {
-                return Err(Error::Schedule(
-                    "keep Basin wells, service lanes, pads and exits clear",
-                ));
-            }
-        }
-        Ok(())
-    }
 }
+
+mod arena;
+pub use arena::Deployment;

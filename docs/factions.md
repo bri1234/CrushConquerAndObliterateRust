@@ -20,7 +20,7 @@ cargo run --locked -p cco_headless -- --factions relay series9 --duel neon argon
 ~~~
 
 Both IDs always appear in blue then red order. Use lowercase `series9`,
-`survivors`, `mutants` or `relay`. The client accepts the prefix for local setup, `--arena FILE`,
+`survivors`, `mutants` or `relay`. The client accepts the prefix for local setup, `--random SEED`, `--arena FILE`,
 `--host` and `--join`. The headless runner accepts it for `--duel`.
 The historical tournament and training commands keep the Series 9 baseline.
 Playback reads the recorded pairing. The sample duel requires a new output

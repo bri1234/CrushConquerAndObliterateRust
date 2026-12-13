@@ -15,15 +15,21 @@ impl Pair {
     }
 
     fn matchup(map: Map, a: [Faction; 2], b: [Faction; 2]) -> Self {
+        Self::on_maps(Map::basin(), map, 9, a, b)
+    }
+
+    /// Each peer resolves its map locally before exchanging identities.
+    fn on_maps(host_map: Map, map: Map, seed: u64, a: [Faction; 2], b: [Faction; 2]) -> Self {
         let (host, blue) = Session::open_matchup(
             Role::Host,
             "127.0.0.1:0".parse().unwrap(),
-            Map::basin(),
-            9,
+            host_map,
+            seed,
             a,
         )
         .unwrap();
-        let (guest, red) = Session::open_matchup(Role::Guest, host.address(), map, 9, b).unwrap();
+        let (guest, red) =
+            Session::open_matchup(Role::Guest, host.address(), map, seed, b).unwrap();
         Self {
             host,
             blue,
@@ -96,6 +102,10 @@ fn incompatible_content_never_starts() {
     map.edit(Tile(7, 3), Brush::Paint(Terrain::Water)).unwrap();
     for (mut p, problem) in [
         (Pair::new(map), "map"),
+        (
+            Pair::on_maps(Map::arena(42), Map::arena(43), 42, MIRROR, MIRROR),
+            "map",
+        ),
         (
             Pair::matchup(
                 Map::basin(),
@@ -269,24 +279,40 @@ fn every_pair_completes_with_matching_replay_and_no_rejected_orders() {
     for blue in Faction::ALL {
         for red in Faction::ALL {
             let pair = [blue, red];
-            let mut p = Pair::matchup(Map::basin(), pair, pair);
-            p.host.ready();
-            p.guest.ready();
-            while !p.blue.finished() {
-                p.advance();
-                for (session, game) in [(&mut p.host, &p.blue), (&mut p.guest, &p.red)] {
-                    if let Some(intent) = check::demo_order(game, session.player()) {
-                        assert!(session.queue(&[intent]));
-                    }
-                }
-            }
-            p.until(|p| p.host.report.complete && p.guest.report.complete);
-            assert_eq!(p.host.report.rejected, 0);
-            assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
-            let mut replay = Replay::parse(&p.blue.completed_recording().unwrap()).unwrap();
-            while replay.step().is_some() {}
-            assert_eq!(replay.state_hash(), p.blue.state_hash());
-            assert!(replay.world().skirmish().unwrap().result.is_some());
+            play_to_completion(Pair::matchup(Map::basin(), pair, pair));
         }
     }
+}
+
+#[test]
+fn independent_generators_agree_through_the_terminal_batch() {
+    let pair = [Faction::Survivors, Faction::Mutants];
+    play_to_completion(Pair::on_maps(
+        Map::arena(42),
+        Map::arena(42),
+        42,
+        pair,
+        pair,
+    ));
+}
+
+/// Drive both sockets through production, movement and the final hash.
+fn play_to_completion(mut p: Pair) {
+    p.host.ready();
+    p.guest.ready();
+    while !p.blue.finished() {
+        p.advance();
+        for (session, game) in [(&mut p.host, &p.blue), (&mut p.guest, &p.red)] {
+            if let Some(intent) = check::demo_order(game, session.player()) {
+                assert!(session.queue(&[intent]));
+            }
+        }
+    }
+    p.until(|p| p.host.report.complete && p.guest.report.complete);
+    assert_eq!(p.host.report.rejected, 0);
+    assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
+    let mut replay = Replay::parse(&p.blue.completed_recording().unwrap()).unwrap();
+    while replay.step().is_some() {}
+    assert_eq!(replay.state_hash(), p.blue.state_hash());
+    assert!(replay.world().skirmish().unwrap().result.is_some());
 }

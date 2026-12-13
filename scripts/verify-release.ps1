@@ -93,3 +93,10 @@ if ((Get-FileHash -LiteralPath (Join-Path $work 'target/duel/match.json')).Hash 
 $mixed = Complete-CcoCheck (Start-CcoCheck 'mixed' 'target/duel/match.json' '1')
 if ($mixed -notmatch '(?m)^240 bc55c0a98df4c0ea ') {throw 'Mixed replay mismatch'}
 Write-Output 'Verified Relay versus Series 9 and graphical playback at tick 240.'
+
+# Generate a standalone map and reproduce the skirmish from the exported document.
+$null = Complete-CcoCheck (Start-CcoCheck 'generate' '--generate 42 target/arena.json' 'release' 'cco_headless.exe')
+$null = Complete-CcoCheck (Start-CcoCheck 'arena' '--factions survivors mutants --duel neon argon 42 normal target/arena target/arena.json' 'release' 'cco_headless.exe')
+$reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/arena42.json')).Hash
+if ((Get-FileHash -LiteralPath (Join-Path $work 'target/arena/match.json')).Hash -ne $reference) {throw 'Generated duel mismatch'}
+Write-Output 'Verified generated map export and the Survivors versus Mutants recording for seed 42.'

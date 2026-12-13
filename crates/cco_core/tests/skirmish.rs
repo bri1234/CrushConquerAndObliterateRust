@@ -33,12 +33,12 @@ fn prerequisites_refund_and_finite_deliveries() {
     }
     let side = &game.world().skirmish().unwrap().sides[0];
     assert!(side.converter);
-    assert_eq!(side.tanker(0), Some(Tile(4, 8)));
+    assert_eq!(game.world().skirmish().unwrap().tanker(0), Some(Tile(4, 8)));
     for _ in 0..12 {
         game.step().unwrap();
     }
     let side = &game.world().skirmish().unwrap().sides[0];
-    assert_eq!(side.tanker(0), Some(Tile(2, 8)));
+    assert_eq!(game.world().skirmish().unwrap().tanker(0), Some(Tile(2, 8)));
     assert_eq!((side.stock, side.cargo, side.credits), (2360, 40, 160));
     for _ in 0..8 {
         game.step().unwrap();

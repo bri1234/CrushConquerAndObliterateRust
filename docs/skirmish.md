@@ -5,6 +5,9 @@ Red follows a fixed schedule. The [map](../crates/cco_core/src/world/basin.json)
 and [example recording](../fixtures/basin.json) are original test content.
 No installation or data from another game is used.
 
+Press **R** in setup for a [random map](arenas.md) with an AI commander.
+Press **T** to return to the scripted scenario described below.
+
 ## First match
 
 Run `cargo run --locked`. Select **Start skirmish** or press H to learn at half

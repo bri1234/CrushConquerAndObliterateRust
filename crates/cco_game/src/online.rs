@@ -29,9 +29,10 @@ impl Online {
         role: Role,
         address: SocketAddr,
         map: Map,
+        seed: u64,
         factions: [cco_core::Faction; 2],
     ) -> Result<(Self, Replay), cco_network::Failure> {
-        let (mut session, replay) = Session::open_matchup(role, address, map, 9, factions)?;
+        let (mut session, replay) = Session::open_matchup(role, address, map, seed, factions)?;
         let smoke =
             address.ip().is_loopback() && std::env::var("CCO_SMOKE").as_deref() == Ok("network");
         if smoke {

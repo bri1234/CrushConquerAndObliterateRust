@@ -1,5 +1,5 @@
 //! Skirmish setup, command palette, pause and post-match report.
-use crate::{Match, controls::Controls};
+use crate::{Match, arena::Arena, controls::Controls};
 use bevy::prelude::*;
 use cco_core::{Action, Faction, Outcome, Product, Replay};
 
@@ -7,7 +7,7 @@ use cco_core::{Action, Faction, Outcome, Product, Replay};
 #[derive(Default)]
 pub struct Opponent {
     pub factions: [Faction; 2],
-    pub custom: Option<cco_core::Map>,
+    pub arena: Arena,
     pub strategy: Option<cco_ai::Bot>,
     pub level: cco_core::Difficulty,
     pub brain: Option<cco_ai::Commander>,
@@ -23,19 +23,19 @@ impl Opponent {
                 .iter()
                 .position(|&b| b == bot)
                 .and_then(|i| bots.get(i + 1).copied())
-                .or_else(|| self.custom.as_ref().map(|_| bots[0])),
+                .or_else(|| (!matches!(self.arena, Arena::Basin)).then_some(bots[0])),
         };
     }
 
     /// Initialize an external controller on the selected arena.
-    fn start(&mut self) -> Replay {
+    pub fn start(&mut self) -> Replay {
         let replay = if let Some(bot) = self.strategy {
-            let map = self.custom.clone().unwrap_or_else(cco_core::Map::basin);
+            let (map, seed) = self.arena.resolve();
             self.brain = Some(
-                cco_ai::Commander::for_factions(&map, 9, 1, bot.into(), self.factions)
+                cco_ai::Commander::for_factions(&map, seed, 1, bot.into(), self.factions)
                     .expect("validated setup"),
             );
-            Replay::duel(map, 9, [cco_core::Difficulty::Normal, self.level])
+            Replay::duel(map, seed, [cco_core::Difficulty::Normal, self.level])
                 .expect("validated setup")
         } else {
             self.brain = None;
@@ -91,6 +91,8 @@ pub fn over_panel(cursor: Vec2, width: f32) -> bool {
 /// Button identities are independent of their localized presentation.
 #[derive(Clone, Copy)]
 enum Intent {
+    Random,
+    Basin,
     CycleFaction(usize),
     Ready,
     Start,
@@ -179,6 +181,12 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 Color::WHITE,
             ),
         ];
+        lobby.push(Item::label(
+            game.opponent.arena.title(),
+            18.,
+            36.,
+            Color::WHITE,
+        ));
         if let Some(message) = &session.report().error {
             lobby.push(Item::label("Match stopped", 26., 48., gold));
             lobby.push(Item::label(message, 14., 64., Color::WHITE));
@@ -210,7 +218,17 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
     match game.phase {
         Phase::Setup => vec![
             Item::label("SKIRMISH    /    FACTION SETUP", 14., 38., cyan),
-            Item::label("The Basin", 32., 58., Color::WHITE),
+            Item::label(game.opponent.arena.title(), 25., 46., Color::WHITE),
+            Item::button(
+                "[R]       Generate a new map",
+                KeyCode::KeyR,
+                Intent::Random,
+            ),
+            Item::button(
+                "[T]       Return to The Basin",
+                KeyCode::KeyT,
+                Intent::Basin,
+            ),
             Item::label(
                 "Destroy the red headquarters. Defend yours.",
                 15.,
@@ -510,6 +528,17 @@ pub fn panel(
                 link.session.ready();
             }
         }
+        Some(Intent::Random | Intent::Basin) => {
+            if matches!(action, Some(Intent::Random)) {
+                game.opponent.arena = game.opponent.arena.roll();
+                game.opponent.strategy.get_or_insert(cco_ai::Bot::Neon);
+            } else {
+                game.opponent.arena = Arena::Basin;
+                game.opponent.strategy = None;
+            }
+            game.replay = game.opponent.start();
+            *controls = Controls::new(game.replay.world(), 0);
+        }
         Some(Intent::CycleFaction(seat)) => {
             let current = game.opponent.factions[seat];
             let index = Faction::ALL.iter().position(|f| *f == current).unwrap();
@@ -555,7 +584,7 @@ pub fn panel(
             game.previous.clear();
             game.feedback.clear();
             game.events.clear();
-            *controls = Controls::new(true);
+            *controls = Controls::new(game.replay.world(), 0);
         }
         Some(Intent::Order(order)) => {
             let side = &game.replay.world().skirmish().unwrap().sides[game.player() as usize];
@@ -729,6 +758,36 @@ mod tests {
         let mut replay = Replay::parse(&game.replay.completed_recording().unwrap()).unwrap();
         while replay.step().is_some() {}
         assert_eq!(replay.state_hash(), game.replay.state_hash());
+    }
+
+    #[test]
+    fn random_setup_keeps_the_preview_and_can_return_to_the_script() {
+        let mut app = client(Opponent::default().start(), None);
+        press(&mut app, KeyCode::KeyR);
+        press(&mut app, KeyCode::KeyT);
+        let game = app.world().resource::<Match>();
+        assert_eq!(game.replay.world().map(), Some(&cco_core::Map::basin()));
+        assert!(game.opponent.strategy.is_none());
+        press(&mut app, KeyCode::KeyR);
+        let game = app.world().resource::<Match>();
+        let Arena::Random(seed) = game.opponent.arena else {
+            panic!("expected a generated arena")
+        };
+        let map = cco_core::Map::arena(seed);
+        assert_eq!(game.replay.world().map(), Some(&map));
+        press(&mut app, KeyCode::KeyG);
+        for _ in 0..4 {
+            press(&mut app, KeyCode::KeyB);
+        }
+        press(&mut app, KeyCode::Enter);
+        for _ in 0..55 {
+            app.world_mut().run_schedule(FixedUpdate);
+        }
+        let game = app.world().resource::<Match>();
+        assert_eq!(game.replay.world().map(), Some(&map));
+        let red = &game.replay.world().skirmish().unwrap().sides[1];
+        assert_eq!(red.faction, Faction::Survivors);
+        assert!(red.factory && red.delivered > 0);
     }
 
     #[test]

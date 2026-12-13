@@ -15,7 +15,9 @@ The host listens on the specified address and accepts one guest. The stream
 has no encryption or authentication. Both peers simulate the entire world,
 so fog of war is a presentation feature. Use only with a trusted opponent.
 
-Both players use the Basin by default. To use an [edited arena](editor.md),
+Both players use The Basin by default. For a [seeded map](arenas.md),
+append the same selector such as `random:42` to both commands.
+To use an [edited arena](editor.md),
 append the path to the appropriate local map file on each command line.
 Both copies must describe the same map, including the order of its spawns.
 The clients check both starting positions and required services locally.
@@ -24,7 +26,7 @@ Maps and assets are never downloaded from the other player.
 For a mixed match, prefix both commands with the same
 [`--factions BLUE RED` selection](factions.md). The host commands blue and the guest commands red. Press **Enter** or click
 **Ready** in each window. Both players start with normal production speed
-and seed 9. Use the [skirmish controls](skirmish.md) for movement and
+and the selected seed. Authored maps use seed 9. Use the [skirmish controls](skirmish.md) for movement and
 production. Q targets the opposing headquarters. M toggles local audio.
 Pause, half speed, bots and local restarts are disabled during network play.
 Close both windows and start fresh processes for a rematch.

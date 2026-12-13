@@ -6,6 +6,19 @@ and [map format and navigation rules](docs/navigation.md).
 
 ![Blue base with converter, tanker and factory](docs/basin.png)
 
+## Random skirmishes
+
+Press **R** in setup to generate a battlefield and preview it on the minimap.
+Press **Enter** to play or **T** to return to The Basin. To reproduce a map,
+use its displayed seed. See [seeded skirmishes](docs/arenas.md) for export,
+editing, multiplayer and AI matches.
+
+~~~powershell
+cargo run --locked -- --random 42
+cargo run --locked -- --factions survivors mutants --random 42
+cargo run --locked -- fixtures/arena42.json
+~~~
+
 ## Faction selection
 
 Use **F** for blue and **G** for red in setup. Survivors and Mutants currently
@@ -47,7 +60,7 @@ play, custom maps, automatic recordings and the latency check.
 ## AI and map editor
 
 Press B in setup to cycle through Script, Neon, Argon, Helium and Xenon.
-L selects a difficulty. The original M4 script remains the default.
+L selects a difficulty. The original M4 script is the default on The Basin. Random maps use the four AI commanders.
 See the [AI and training guide](docs/ai.md) and [editor guide](docs/editor.md).
 
 ~~~powershell
@@ -77,6 +90,7 @@ river with Q and protect your headquarters against the red waves.
 
 | Input | Action |
 | --- | --- |
+| R / T | Generate a random skirmish / restore The Basin in setup |
 | F / G | Cycle blue / red faction in setup |
 | 1 / 2 | Build the income / production site on the fixed pads |
 | 3 / 4 | Produce the light / heavy unit |
@@ -104,7 +118,7 @@ remain available for comparison.
 ## Navigation sandbox
 
 Use `cargo run --locked -- --sandbox` for the M3 crossing, `--seed 123`
-for procedural terrain or `--map target/map.json` for a custom map.
+for procedural navigation terrain or `--map target/map.json` for a custom map.
 These modes retain movement and sight tests without the scripted opponent.
 
 ## Headless simulation

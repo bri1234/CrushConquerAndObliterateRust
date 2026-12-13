@@ -20,7 +20,7 @@ as the client and the headless simulator.
 | Z | Undo |
 | F2 / F3 | Save to the selected path / reload from disk |
 | F5 | Play the current map in the navigation sandbox |
-| F6 | Open skirmish setup if the map passes Basin checks |
+| F6 | Open skirmish setup if the map passes skirmish checks |
 
 Clicking a palette entry also changes the brush. Invalid edits leave the
 document unchanged. Add a replacement scout before deleting the last scout
@@ -37,11 +37,11 @@ cargo run --locked -- --arena basin-edit.json
 cargo run --locked -p cco_headless -- --duel neon helium 77 normal target/edited-match basin-edit.json
 ~~~
 
-Navigation accepts any valid 24 by 24 layout. Skirmish uses the fixed M4
-economy. Keep the original two HQs, spawn list, service lanes, wells, pads
-and first exits. Maintain a connected route for both scouts and factory
-exits. Extra oil markers do not add tanker routes. Edit terrain before
-moving buildings if you want to test the same document in both modes.
+Navigation accepts any valid 24 by 24 layout. For skirmishes start from
+The Basin or an [exported random arena](arenas.md). Keep that layout's
+HQs, scout positions, service lanes, wells, pads and primary exits.
+Maintain a connected route for both scouts and factory exits. Extra oil
+markers do not add tanker routes.
 
 The graphical smoke test used a new file, painted water at (7,3), saved
 and reloaded it, then launched both clients. With CCO_SMOKE set the editor

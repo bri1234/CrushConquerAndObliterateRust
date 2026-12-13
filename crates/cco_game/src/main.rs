@@ -1,4 +1,5 @@
 //! Interactive faction battlefield and deterministic recording playback.
+mod arena;
 mod assets;
 mod benchmark;
 mod command;
@@ -30,6 +31,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mode = args.next();
         if let Some(flag) = mode.as_ref()
             && flag != "--arena"
+            && flag != "--random"
             && flag != "--host"
             && flag != "--join"
         {
@@ -54,14 +56,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .next()
                 .and_then(|s| s.to_str()?.parse().ok())
                 .ok_or("expected IP:PORT [MAP]")?;
-            let map = match args.next() {
-                Some(path) => cco_core::Map::parse(&std::fs::read(path)?)?,
-                None => cco_core::Map::basin(),
-            };
-            for p in 0..=1 {
-                cco_ai::Analysis::scan(&map, p)?;
+            if let Some(path) = args.next() {
+                opponent.arena = arena::Arena::load(path)?;
             }
-            let (link, game) = online::Online::open(role, address, map, opponent.factions)?;
+            let (map, seed) = opponent.arena.resolve();
+            let (link, game) = online::Online::open(role, address, map, seed, opponent.factions)?;
             network = Some(link);
             (game, false)
         }
@@ -72,19 +71,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             return editor::run(path.into());
         }
-        Some(flag) if flag == "--arena" => {
-            let path = args.next().ok_or("expected --arena FILE")?;
-            let map = cco_core::Map::parse(&std::fs::read(path)?)?;
-            for p in 0..=1 {
-                cco_ai::Analysis::scan(&map, p)?;
-            }
-            opponent.custom = Some(map.clone());
+        Some(flag) if flag == "--arena" || flag == "--random" => {
+            let value = args
+                .next()
+                .ok_or("expected --arena FILE or --random SEED")?;
+            opponent.arena = if flag == "--random" {
+                arena::Arena::Random(value.to_str().ok_or("expected an unsigned seed")?.parse()?)
+            } else {
+                arena::Arena::load(value)?
+            };
             opponent.strategy = Some(cco_ai::Bot::Neon);
-            (
-                Replay::duel(map, 9, [cco_core::Difficulty::Normal; 2])?
-                    .with_factions(opponent.factions)?,
-                false,
-            )
+            (opponent.start(), false)
         }
         None => (
             Replay::parse(include_bytes!("../../../fixtures/basin.json"))?
@@ -127,11 +124,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let skirmish = replay.world().skirmish().is_some();
     let mut app = App::new();
-    let mut controls = controls::Controls::new(skirmish);
+    let player = network.as_ref().map_or(0, |link| link.session.player());
+    let controls = controls::Controls::new(replay.world(), player);
     if let Some(link) = &network {
-        if link.session.player() == 1 {
-            controls.center.x = 5.;
-        }
         app.insert_resource(bevy::winit::WinitSettings::continuous());
         if link.smoke {
             app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
@@ -400,7 +395,7 @@ fn sync(
         for p in 0..=1 {
             let side = &b.sides[p as usize];
             for item in [Product::Converter, Product::Factory] {
-                let (t, size) = side.faction.foundation(item, p).unwrap();
+                let (t, size) = b.layout.foundation(p, side.faction, item).unwrap();
                 let offset = (size as f32 - 1.) * 0.5;
                 if side.built(item) && world.fog(game.player(), t) == Fog::Visible {
                     draw(
@@ -413,7 +408,7 @@ fn sync(
                     );
                 }
             }
-            if let Some(t) = side.tanker(p)
+            if let Some(t) = b.tanker(p)
                 && world.fog(game.player(), t) == Fog::Visible
             {
                 draw(

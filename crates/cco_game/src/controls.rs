@@ -18,13 +18,18 @@ pub struct Controls {
 
 impl Controls {
     /// Start a skirmish overlooking the friendly headquarters.
-    pub fn new(skirmish: bool) -> Self {
-        Self {
-            center: if skirmish {
-                Vec3::new(-5., 0., 0.)
+    pub fn new(world: &cco_core::World, player: u8) -> Self {
+        let center = world.skirmish().map_or(Vec3::ZERO, |battle| {
+            let home = field::position(battle.layout.home(player));
+            let offset = Vec3::new(2.5, 0., 0.5);
+            if player == 0 {
+                home + offset
             } else {
-                Vec3::ZERO
-            },
+                home - offset
+            }
+        });
+        Self {
+            center,
             ..default()
         }
     }
