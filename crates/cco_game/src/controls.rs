@@ -96,6 +96,8 @@ pub fn input(
     mut state: ResMut<Controls>,
     mut game: ResMut<Match>,
     models: Query<(&Actor, &Transform)>,
+    mut positions: Local<std::collections::HashMap<u32, Vec3>>,
+    mut points: Local<Vec<(u32, Vec2)>>,
     mut marquee: Single<&mut Node, With<Marquee>>,
     mut gizmos: Gizmos,
 ) {
@@ -103,22 +105,24 @@ pub fn input(
         .selected
         .retain(|id| game.replay.world().health(*id).is_some());
     let (cam, transform) = *camera;
-    let mut points = vec![];
+    positions.clear();
+    positions.extend(models.iter().filter_map(|(actor, transform)| match actor {
+        Actor::Mobile(id) => Some((*id, transform.translation)),
+        _ => None,
+    }));
+    points.clear();
     let me = game.player();
     for unit in game.replay.world().contacts(me).filter(|u| u.owner == me) {
-        let Some((_, visual)) = models
-            .iter()
-            .find(|(a, _)| matches!(a,Actor::Mobile(id) if *id==unit.id))
-        else {
+        let Some(&position) = positions.get(&unit.id) else {
             continue;
         };
-        if let Ok(screen) = cam.world_to_viewport(transform, visual.translation + Vec3::Y * 0.35) {
+        if let Ok(screen) = cam.world_to_viewport(transform, position + Vec3::Y * 0.35) {
             points.push((unit.id, screen));
         }
         if state.selected.contains(&unit.id) {
             gizmos.circle(
                 Isometry3d::new(
-                    visual.translation + Vec3::Y * 0.04,
+                    position + Vec3::Y * 0.04,
                     Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
                 ),
                 0.54,

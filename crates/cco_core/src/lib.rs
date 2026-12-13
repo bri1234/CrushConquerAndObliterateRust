@@ -22,7 +22,7 @@ const ONE: i64 = 1 << 32;
 const SIZE: u8 = 12;
 
 /// A tile coordinate in the input stream, validated before execution.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Tile(pub u8, pub u8);
 
 impl Tile {

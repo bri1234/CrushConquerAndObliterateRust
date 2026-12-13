@@ -7,7 +7,7 @@ use bevy::{gltf::GltfMaterialName, prelude::*, world_serialization::WorldInstanc
 use cco_core::{Faction, Fog, Product, Tile};
 use std::collections::HashMap;
 /// A stable visual identity independent of Bevy entity allocation.
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Actor {
     Mobile(u32),
     Base(Tile),
@@ -72,16 +72,22 @@ pub(crate) fn sync(
     fleet: Res<Fleet>,
     server: Res<AssetServer>,
     mut models: Query<(Entity, &Actor, &Model, &mut Transform)>,
+    mut unseen: Local<HashMap<Actor, Entity>>,
 ) {
     let world = game.replay.world();
     let battle = world.skirmish();
     let team = |p: u8| roster(battle.map_or(Faction::Series9, |b| b.sides[p as usize].faction));
-    let mut active = vec![];
+    let Some(map) = world.map() else {
+        return;
+    };
+    // Index the visible roots once. Every successful lookup removes a key,
+    // leaving only stale models to despawn after processing contacts.
+    unseen.clear();
+    unseen.extend(models.iter().map(|(e, a, _, _)| (*a, e)));
     let mut draw =
         |actor: Actor, owner: u8, visual: Visual, position: Vec3, scale: f32, direction: Vec3| {
-            active.push(actor);
-            if let Some((entity, _, model, mut t)) =
-                models.iter_mut().find(|(_, a, _, _)| **a == actor)
+            if let Some(entity) = unseen.remove(&actor)
+                && let Ok((_, _, model, mut t)) = models.get_mut(entity)
             {
                 if model.file != visual.file {
                     // Menu changes can preserve actor IDs while replacing the roster.
@@ -112,8 +118,9 @@ pub(crate) fn sync(
         let to = field::position(unit.at);
         let from = game
             .previous
-            .iter()
-            .find(|u| u.id == unit.id)
+            .binary_search_by_key(&unit.id, |u| u.id)
+            .ok()
+            .map(|i| &game.previous[i])
             .map_or(to, |u| field::position(u.at));
         let role = unit.kind.into();
         let alpha = if game.phase == Phase::Running && !game.replay.finished() {
@@ -134,9 +141,6 @@ pub(crate) fn sync(
             to - from,
         );
     }
-    let Some(map) = world.map() else {
-        return;
-    };
     for base in map.bases() {
         let half = base.size / 2;
         let t = Tile(base.at.0 + half, base.at.1 + half);
@@ -196,10 +200,8 @@ pub(crate) fn sync(
             }
         }
     }
-    for (entity, actor, _, _) in &models {
-        if !active.contains(actor) {
-            commands.entity(entity).despawn();
-        }
+    for (_, entity) in unseen.drain() {
+        commands.entity(entity).despawn();
     }
 }
 

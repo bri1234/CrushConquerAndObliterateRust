@@ -215,9 +215,11 @@ fn simulate(mut game: ResMut<Match>) {
         opponent,
         replay,
         network,
+        previous,
         ..
     } = &mut *game;
-    let previous = replay.world().contacts(me).collect();
+    previous.clear();
+    previous.extend(replay.world().contacts(me));
     let events = if let Some(link) = network {
         link.step(replay)
     } else {
@@ -231,7 +233,6 @@ fn simulate(mut game: ResMut<Match>) {
         game.previous.clear();
         return;
     };
-    game.previous = previous;
     if game.playback {
         println!(
             "{} {:016x} {:?}",

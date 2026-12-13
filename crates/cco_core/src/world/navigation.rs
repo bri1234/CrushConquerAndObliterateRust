@@ -31,8 +31,17 @@ pub(super) struct Field {
 
 /// Find the first step of a shortest route. If the destination is blocked,
 /// minimize remaining distance, then route length, then row-major index.
-fn route(start: Tile, goal: Tile, blocked: &[bool; AREA]) -> Tile {
-    let mut queue = VecDeque::from([(start, start, 0usize)]);
+fn route(
+    start: Tile,
+    goal: Tile,
+    blocked: &[bool; AREA],
+    queue: &mut VecDeque<(Tile, Tile, u16)>,
+) -> Tile {
+    if start == goal || (start.distance(goal) == 1 && !blocked[goal.index()]) {
+        return goal;
+    }
+    queue.clear();
+    queue.push_back((start, start, 0));
     let mut seen = *blocked;
     seen[start.index()] = true;
     let mut best = (start.distance(goal), 0, start.index());
@@ -103,11 +112,13 @@ impl Field {
         for u in units.iter() {
             occupied[u.position.tile().index()] = true;
         }
+        // All actors move serially. The same allocation serves every search.
+        let mut frontier = VecDeque::new();
         for u in units.iter_mut() {
             let Some(goal) = u.goal else { continue };
             let start = u.position.tile();
             occupied[start.index()] = false;
-            let next = route(start, goal, &occupied);
+            let next = route(start, goal, &occupied, &mut frontier);
             occupied[next.index()] = true;
             u.position = next.into();
             if next == start

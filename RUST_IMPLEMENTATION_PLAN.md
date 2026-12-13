@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M13 and M14 are implemented. M15 covers measured performance. See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M13 through M15 are implemented. See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -333,6 +333,11 @@ over the side panel, and pause behavior. M12 traces still match.
 
 **Exit criteria** — Record comparable release measurements, run the workspace
 checks and verify the portable game, network and historical recordings.
+
+**Verification** — [M15 measurements](docs/performance.md#m15-group-navigation)
+cover single orders, squads, detours and dense groups. The 1,000-unit case
+uses two sequential 500-unit maps. Tests pin the M14 planner output for
+64 generated maps and exercise isolated regions and blocked targets.
 
 ## Engineering and documentation standards
 

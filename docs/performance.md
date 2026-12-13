@@ -1,4 +1,48 @@
-# M7 performance measurements
+# Performance measurements
+
+## M15 group navigation
+
+Run `cargo run --release --locked -p cco_headless -- --benchmark` on a
+quiet machine. The comparison used Rust 1.100.1 on the Windows development
+laptop. For the reference, build commit `889fafd` with the same M15
+`crates/cco_headless/src/benchmark.rs`. All final hashes matched across
+three paired runs. Values below are medians of the three reported
+percentiles in milliseconds. There is no hardware-dependent CI threshold.
+
+| Commanded units and terrain | M14 plan p50 | M15 plan p50 | M15 plan p95 | M14 step p50 | M15 step p50 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1, wall | 0.0073 | 0.0034 | 0.0039 | 0.0034 | 0.0037 |
+| 6, wall | 0.0403 | 0.0272 | 0.0308 | 0.0207 | 0.0136 |
+| 100, wall | 0.7070 | 0.2241 | 0.2785 | 0.1207 | 0.1218 |
+| 100, open | 0.6855 | 0.0458 | 0.0500 | 0.0978 | 0.0839 |
+| 500, open | 3.5815 | 0.4578 | 0.5035 | 0.1036 | 0.0964 |
+| 2 × 500, open | 6.9356 | 0.9224 | 0.9753 | 0.2187 | 0.1915 |
+
+Each case starts with a warmup, then ten fresh runs of twelve ticks each.
+The planner rotates compact, line and column formations and changes the
+destination after six ticks. The wall spans rows 2 through 20 at x=12.
+Planning measures `World::formation`. Stepping measures `Replay::step`
+after enqueueing the orders. Input construction, hashing, networking,
+graphics and AI are excluded. Each board has one extra observer. A 24 by
+24 battlefield permits at most 576 occupied cells. The 1,000-unit case
+sums two sequential 500-unit boards on one thread. Units on separate
+boards never interact.
+
+The planner now labels connected terrain once per region and ranks
+available destinations once. Only tied ranks need path costs. On open
+ground those costs equal Manhattan distance. Each group reuses a search
+queue and keeps a region index per assignment. M14 stored 576 distances
+per assignment, or 576,000 bytes for 500 units before vector overhead.
+The pairwise crossing pass remains quadratic. Single-unit commands skip
+sorting entirely. The main gain is in slot assignment. The historical
+96-unit movement workload changed from 0.3685 to 0.3706 ms p50 and the
+256-unit workload from 0.2491 to 0.2460 ms. Small changes of this size
+should be interpreted with care.
+
+The renderer and selection systems also reuse lookup tables. This CPU
+benchmark makes no claims about changes to frame rate or GPU time.
+
+## Historical M7 measurements
 
 Windows 11 Pro x86-64, i7-13700H, 64 GiB, RTX 4060 Laptop GPU on Vulkan,
 NVIDIA 610.74, locked Cargo release build. The integrated Iris Xe was not used.
@@ -9,7 +53,7 @@ cargo build --locked --release --workspace
 ./scripts/benchmark.ps1
 ~~~
 
-## Simulation
+### Simulation
 
 One warmup and ten timed runs per case. Times in milliseconds cover
 `Replay::step`, including order dispatch and visibility updates. Order generation,
@@ -26,7 +70,7 @@ A dense grid can block units early, so search cost need not rise with population
 
 All measured p99 tick times fit the provisional 10 ms budget.
 
-## Rendering
+### Rendering
 
 These are synthetic 3D workloads without UI or gameplay logic. The 24 by 24
 simulation cannot place 1,000 units. The renderer moves opposing formations

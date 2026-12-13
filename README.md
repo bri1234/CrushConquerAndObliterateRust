@@ -12,6 +12,10 @@ Place a turbine or depot with **5** or **6**. Train a Reaper or SysTech
 with **7** or **8**. Try the demonstration with
 `cargo run --locked -- fixtures/series9.json`.
 
+For the simulation structure and reproducible performance checks see
+[the typed runtime model](docs/simulation.md#typed-runtime-model) and
+[group navigation measurements](docs/performance.md#m15-group-navigation).
+
 ## Random skirmishes
 
 Press **R** in setup to generate a battlefield and preview it on the minimap.

@@ -1,7 +1,7 @@
 //! Resolve one group gesture into deterministic, individually reachable goals.
 use super::World;
 use crate::{SIDE, Tile, map::AREA};
-use std::collections::VecDeque;
+use std::{cmp::Reverse, collections::VecDeque};
 
 /// Alignment in map coordinates. Compact grows in square rings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,9 +30,15 @@ impl Formation {
 
 /// Shortest static routes from one unit. Mobile actors never disconnect terrain.
 pub(super) fn distances(start: Tile, blocked: &[bool; AREA]) -> [u16; AREA] {
+    search(start, blocked, &mut VecDeque::new())
+}
+
+/// Each search visits a cell at most once. Reuse the frontier across a group.
+fn search(start: Tile, blocked: &[bool; AREA], queue: &mut VecDeque<Tile>) -> [u16; AREA] {
     let mut depth = [u16::MAX; AREA];
     depth[start.index()] = 0;
-    let mut queue = VecDeque::from([start]);
+    queue.clear();
+    queue.push_back(start);
     while let Some(at) = queue.pop_front() {
         for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
             let next = Tile(at.0.wrapping_add_signed(dx), at.1.wrapping_add_signed(dy));
@@ -47,6 +53,48 @@ pub(super) fn distances(start: Tile, blocked: &[bool; AREA]) -> [u16; AREA] {
         }
     }
     depth
+}
+
+/// Sort candidate tiles once per connected region, best rank last. Removal
+/// swaps only within the tied tail, so remaining ranks stay ordered.
+struct Region {
+    candidates: Vec<Tile>,
+}
+
+impl Region {
+    /// Resolve ties by actual path length, then row-major order. On clear
+    /// terrain the Manhattan metric already gives the exact cardinal cost.
+    fn claim(
+        &mut self,
+        shape: Formation,
+        center: Tile,
+        from: Tile,
+        blocked: &[bool; AREA],
+        frontier: &mut VecDeque<Tile>,
+    ) -> Option<Tile> {
+        let last = *self.candidates.last()?;
+        let rank = shape.rank(center, last);
+        let n = self.candidates.len();
+        if n == 1 || shape.rank(center, self.candidates[n - 2]) != rank {
+            return self.candidates.pop();
+        }
+        let depth = blocked
+            .contains(&true)
+            .then(|| search(from, blocked, frontier));
+        let (index, _) = self
+            .candidates
+            .iter()
+            .enumerate()
+            .rev()
+            .take_while(|&(_, &at)| shape.rank(center, at) == rank)
+            .min_by_key(|&(_, &at)| {
+                let cost = depth
+                    .as_ref()
+                    .map_or_else(|| from.distance(at), |d| d[at.index()]);
+                (cost, at.index())
+            })?;
+        Some(self.candidates.swap_remove(index))
+    }
 }
 
 impl World {
@@ -72,9 +120,11 @@ impl World {
             }
         }
         let mut taken = blocked;
-        let mut members = vec![];
+        let mut members = Vec::with_capacity(ids.len().min(self.units.len()));
+        let mut selected = ids.to_vec();
+        selected.sort_unstable();
         for c in self.contacts(player) {
-            if c.owner == player && ids.contains(&c.id) {
+            if c.owner == player && selected.binary_search(&c.id).is_ok() {
                 members.push(c);
             } else {
                 taken[c.at.index()] = true;
@@ -82,26 +132,55 @@ impl World {
         }
         // The leading units claim the central slots. Break ties by stable ID.
         members.sort_unstable_by_key(|u| (center.distance(u.at), u.id));
-        let mut result = Vec::new();
-        for unit in members {
+        // A single click does not need region labels or a sorted slot list.
+        if let [unit] = members.as_slice() {
             let depth = distances(unit.at, &blocked);
-            if let Some(i) = (0..AREA)
+            if !taken[center.index()] && depth[center.index()] != u16::MAX {
+                return vec![(unit.id, center)];
+            }
+            return (0..AREA)
                 .filter(|&i| !taken[i] && depth[i] != u16::MAX)
                 .min_by_key(|&i| (shape.rank(center, Tile::from_index(i)), depth[i], i))
+                .map(|i| (unit.id, Tile::from_index(i)))
+                .into_iter()
+                .collect();
+        }
+        let mut result = Vec::with_capacity(members.len());
+        let mut labels = [usize::MAX; AREA];
+        let mut regions = Vec::new();
+        let mut frontier = VecDeque::new();
+        for unit in members {
+            let start = unit.at.index();
+            if labels[start] == usize::MAX {
+                // Reachability is symmetric on the static four-neighbor grid.
+                let depth = search(unit.at, &blocked, &mut frontier);
+                let mut candidates = Vec::new();
+                for (i, d) in depth.into_iter().enumerate() {
+                    if d != u16::MAX {
+                        labels[i] = regions.len();
+                        if !taken[i] {
+                            candidates.push(Tile::from_index(i));
+                        }
+                    }
+                }
+                candidates.sort_unstable_by_key(|&at| Reverse(shape.rank(center, at)));
+                regions.push(Region { candidates });
+            }
+            let region = labels[start];
+            if let Some(at) = regions[region].claim(shape, center, unit.at, &blocked, &mut frontier)
             {
-                taken[i] = true;
-                result.push((unit, Tile::from_index(i), depth));
+                result.push((unit, at, region));
             }
         }
         // Uncross pairs before marching. In a one-cell corridor the leader
         // must continue to the far slot instead of trapping the rear rank.
         for i in 0..result.len() {
             for j in i + 1..result.len() {
-                let (a, x, depth) = &result[i];
-                let (b, y, _) = &result[j];
+                let (a, x, region) = &result[i];
+                let (b, y, other) = &result[j];
                 let cost = |u: Tile, v: Tile| u.distance(v).pow(2);
-                if cost(a.at, *y) + cost(b.at, *x) < cost(a.at, *x) + cost(b.at, *y)
-                    && depth[y.index()] != u16::MAX
+                if region == other
+                    && cost(a.at, *y) + cost(b.at, *x) < cost(a.at, *x) + cost(b.at, *y)
                 {
                     let (left, right) = result.split_at_mut(j);
                     std::mem::swap(&mut left[i].1, &mut right[0].1);

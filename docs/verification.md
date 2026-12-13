@@ -5,6 +5,20 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M13 through M15
+
+The M12 tick-160 checkpoint is stored in `crates/cco_core/tests/data`.
+The compatibility test checks restoration, byte-identical export and
+rejection of modified site data. A local comparison against `426a815`
+also covers all twelve full traces and one checkpoint per recording.
+
+Regression cases include the full building lifecycle, typed preview errors,
+missing optional visuals and formation shortcuts over the command panel.
+The M14 planner reference covers 384 orders across 64 generated maps, two
+seats and three formations. See [performance measurements](performance.md).
+Run the existing portable verifier to exercise the split Bevy systems in
+live, replay, network, editor and advanced production scenarios.
+
 ## M10 through M12
 
 - M10 tests exercise compact, line and column destinations, a single-cell

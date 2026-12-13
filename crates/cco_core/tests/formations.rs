@@ -67,3 +67,55 @@ fn a_moving_blocker_does_not_cancel_the_followers_order() {
     while replay.step().is_some() {}
     assert_eq!(r.state_hash(), replay.state_hash());
 }
+
+/// Golden sequence from M14, before region and queue reuse. Rotation, blocked
+/// targets and both players exercise the deterministic tie breakers.
+#[test]
+fn generated_orders_match_the_reference_planner() {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    for seed in 0..64 {
+        let replay = Replay::battlefield(Map::generate(seed), seed).unwrap();
+        let world = replay.world();
+        for player in 0..=1 {
+            let ids: Vec<_> = world.contacts(player).map(|u| u.id).collect();
+            for shape in [Formation::Compact, Formation::Line, Formation::Column] {
+                let center = Tile((seed % 24) as u8, (seed * 7 % 24) as u8);
+                let slots = world.formation(player, &ids, center, shape);
+                digest.update(serde_json::to_vec(&slots).unwrap());
+            }
+        }
+    }
+    assert_eq!(
+        format!("{:x}", digest.finalize()),
+        "6881db2df3b8c32e460350abc21ea12f37d031f10bf3339831360dee3061ad30"
+    );
+}
+
+#[test]
+fn separate_regions_never_exchange_slots() {
+    let rows = vec!["............#..........."; 24];
+    let map = json!({"version":1,"rows":rows,"bases":[],"spawns":[
+        {"owner":0,"at":[1,10]},{"owner":0,"at":[22,10]},
+        {"owner":0,"at":[2,9]},{"owner":1,"at":[23,23]}]});
+    let replay =
+        Replay::battlefield(Map::parse(&serde_json::to_vec(&map).unwrap()).unwrap(), 9).unwrap();
+    for shape in [Formation::Compact, Formation::Line, Formation::Column] {
+        let slots = replay.world().formation(0, &[1, 2, 3], Tile(19, 4), shape);
+        assert_eq!(slots.len(), 3);
+        for (id, tile) in slots {
+            assert_eq!(tile.0 > 12, id == 2);
+            assert_ne!(tile.0, 12);
+        }
+    }
+}
+
+/// Single-unit commands bypass region sorting, with the same fallback rules.
+#[test]
+fn single_order_handles_blocked_and_occupied_destinations() {
+    let r = drill(true);
+    let go = |target| r.world().formation(0, &[3, 3], target, Formation::Compact);
+    assert_eq!(go(Tile(13, 10)), [(3, Tile(13, 10))]);
+    assert_eq!(go(Tile(13, 9)), [(3, Tile(13, 10))]);
+    assert_eq!(go(Tile(2, 10)), [(3, Tile(3, 10))]);
+}
