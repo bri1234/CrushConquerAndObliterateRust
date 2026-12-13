@@ -1,4 +1,4 @@
-# M4 play guide and simulation rules
+# Skirmish play guide and simulation rules
 
 The default Basin setup is a symmetric Series 9 match. See the [faction guide](factions.md) for alternate rosters. Blue is human controlled.
 Red follows a fixed schedule. The [map](../crates/cco_core/src/world/basin.json)
@@ -46,6 +46,28 @@ Movement, factory exits, radar and tanker paths then use the new layout.
 A longer lane adds four ticks per extra step to a return trip. A network
 peer rechecks placement on the confirmed tick before debiting credits.
 
+### Advanced orders
+
+For Series 9, Survivors and Mutants, **Tab** changes the production page.
+Keys **1** through **8** work on either page. The two extra buildings
+always need a left click on a valid site, even when automatic pads are on.
+
+- **5** places a wind turbine after the converter. Mobile orders paid for
+  after completion take 80% of the difficulty-adjusted ticks, rounded up.
+- **6** places a maintenance depot after the factory. It repairs friendly
+  units within three Manhattan steps of its footprint by 2 HP per second.
+- **7** trains a Reaper (Schnitter) at the factory after the turbine.
+  It takes 18 ticks on normal difficulty and deals 7 damage.
+- **8** trains a non-attacking SysTech at the factory after the depot.
+  It restores 1 HP per second to other friendly units within two steps.
+
+Repairs apply after damage every five ticks. Only the strongest effect
+applies, up to maximum health. See [production costs](factions.md#economy-and-production).
+Current bots use the basic production page. Run
+`cargo run --locked -- fixtures/series9.json` for a 185-tick demonstration.
+
+![Depot at left, turbine at right, SysTech beside HQ and Reaper in front](roster.png)
+
 ### Economy and combat
 
 A converter starts an automatic tanker. It drives on an exclusive service
@@ -53,14 +75,12 @@ lane. On a default site it waits at the deposit, loads up to 40 units at phase 1
 cycle, then docks at the converter and credits the cargo on phase zero.
 Each field starts with 2,400 units. There is no passive income.
 
-Advance with Q or select a smaller group and right-click a tile. Units
+Advance with Q or select a smaller group and right-click a tile. Press **F** during play to change [formation](navigation.md). Combat units
 automatically engage the nearest opponent within three Manhattan steps,
 breaking ties by ID. With no nearby mobile opponent, they attack the
 opposing HQ within four steps of its center. Every five ticks simultaneous
 damage resolves. Scouts have 10 health and deal 2 damage. Strikers have 24
-health and deal 5. Only mobile combat units and headquarters take damage in
-this milestone. Tankers, converters and factories are dedicated economic
-actors. Free construction placement and manual tanker assignments are deferred.
+health and deal 5. Only trained units, starting scouts and HQs take damage. Tanker routes are automatic.
 
 Red begins at tick 40. Every ten ticks it checks whether to build its
 converter, factory or another striker. Every 140 ticks it sends its force
@@ -86,8 +106,8 @@ playback and captures target/basin.png and target/result.png.
 
 ![End of the reference match](result.png)
 
-The four additional GLBs come from the supplied Series9 exports. Audio
+The GLBs come from the supplied Series9 exports. Audio
 uses temporary synthesized tones. Impact lines and expanding rings are
-temporary event effects. The fixed pads, short timings and synthetic economy
+temporary event effects. The default pads, short timings and synthetic economy
 are tuned for this vertical slice. Navigation sandbox and M2 recordings
 remain available independently.

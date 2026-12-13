@@ -345,5 +345,24 @@ fn remote_sites_and_tanker_positions_match() {
     let b = p.blue.world().skirmish().unwrap();
     assert_eq!(b.foundation(1, Product::Converter), Some((Tile(19, 16), 2)));
     assert!(b.sides[1].delivered > 0);
+
+    // Mirror the expanded production demo from the guest seat. Leave room
+    // for the input delay and for the relocated converter to fund each job.
+    for (order, ticks) in [
+        (Action::Purchase(Product::Factory), 25),
+        (Action::Place(Product::Turbine, Tile(16, 14)), 30),
+        (Action::Place(Product::Depot, Tile(20, 9)), 30),
+        (Action::Purchase(Product::SysTech), 35),
+        (Action::Purchase(Product::Reaper), 25),
+    ] {
+        assert!(p.guest.queue(&[Intent::Action(order)]));
+        for _ in 0..ticks {
+            p.advance();
+        }
+    }
+    let b = p.blue.world().skirmish().unwrap();
+    assert_eq!(b.unit_product(3), Product::SysTech);
+    assert_eq!(b.unit_product(4), Product::Reaper);
+    assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
 }

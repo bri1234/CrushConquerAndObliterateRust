@@ -64,7 +64,7 @@ Each team sees an inclusive radius of six tiles around scouts and base
 centers. Explored cells retain dim terrain. Undiscovered cells reveal no
 terrain. Contacts are generated only for current sight. Enemy models,
 shadows and minimap markers disappear when contact is lost. Only friendly
-scouts are selectable. The minimap outline shows the projected camera bounds.
+controllable units are selectable. The minimap outline shows the projected camera bounds.
 
 ## Verification
 

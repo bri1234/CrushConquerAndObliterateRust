@@ -65,7 +65,7 @@ pub fn setup(mut commands: Commands, game: Res<Match>) {
     if game.replay.world().skirmish().is_none() {
         return;
     }
-    for i in 0..15 {
+    for i in 0..16 {
         commands.spawn((
             Row(i),
             Node {
@@ -85,7 +85,7 @@ pub fn setup(mut commands: Commands, game: Res<Match>) {
 
 /// Reserve the right command panel so clicks cannot pass through to the ground.
 pub fn over_panel(cursor: Vec2, width: f32) -> bool {
-    cursor.x >= width - 248. && cursor.y <= 550.
+    cursor.x >= width - 248. && cursor.y <= 590.
 }
 
 /// Button identities are independent of their localized presentation.
@@ -99,6 +99,7 @@ enum Intent {
     Bot,
     Level,
     Placement,
+    Catalog,
     Slow,
     Resume,
     Pause,
@@ -137,6 +138,19 @@ impl Item {
         }
     }
 }
+
+/// Page selection affects the visible buttons. Number keys always refer to
+/// the same product, including when a different page is open.
+const PRODUCTS: [(KeyCode, Product); 8] = [
+    (KeyCode::Digit1, Product::Converter),
+    (KeyCode::Digit2, Product::Factory),
+    (KeyCode::Digit3, Product::Scout),
+    (KeyCode::Digit4, Product::Striker),
+    (KeyCode::Digit5, Product::Turbine),
+    (KeyCode::Digit6, Product::Depot),
+    (KeyCode::Digit7, Product::Reaper),
+    (KeyCode::Digit8, Product::SysTech),
+];
 
 /// Populate the panel solely from the current match and selection.
 fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
@@ -354,15 +368,20 @@ fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 ),
             ];
             if !game.playback {
-                for (i, (key, item)) in [
-                    (KeyCode::Digit1, Product::Converter),
-                    (KeyCode::Digit2, Product::Factory),
-                    (KeyCode::Digit3, Product::Scout),
-                    (KeyCode::Digit4, Product::Striker),
-                ]
-                .into_iter()
-                .enumerate()
-                {
+                let expanded = us.faction != Faction::Relay;
+                if expanded {
+                    list.push(Item::button(
+                        if controls.advanced {
+                            "[Tab] Show basics"
+                        } else {
+                            "[Tab] More units/sites"
+                        },
+                        KeyCode::Tab,
+                        Intent::Catalog,
+                    ));
+                }
+                let first = if expanded && controls.advanced { 4 } else { 0 };
+                for (i, (key, item)) in PRODUCTS.into_iter().enumerate().skip(first).take(4) {
                     let name = us.faction.product(item).name;
                     let state = if us.built(item) {
                         "Built".to_owned()
@@ -490,6 +509,12 @@ pub fn panel(
         12.
     };
     let mut action = None;
+    if !modal
+        && !game.playback
+        && let Some(&(_, item)) = PRODUCTS.iter().find(|(key, _)| keys.just_pressed(*key))
+    {
+        action = Some(Intent::Order(Action::Purchase(item)));
+    }
     for (row, mut node, mut text, mut font, mut color, mut bg) in &mut widgets {
         let Some(item) = items.get(row.0) else {
             node.display = Display::None;
@@ -596,6 +621,16 @@ pub fn panel(
             game.events.clear();
             *controls = Controls::new(game.replay.world(), 0);
         }
+        Some(Intent::Catalog) => {
+            controls.advanced = !controls.advanced;
+            controls.placing = None;
+            game.feedback = if controls.advanced {
+                "5 speeds up units. 6 repairs."
+            } else {
+                "Basic production"
+            }
+            .into();
+        }
         Some(Intent::Placement) => {
             controls.manual = !controls.manual;
             controls.placing = None;
@@ -617,7 +652,7 @@ pub fn panel(
             if let Some(reason) = reason {
                 game.feedback = reason.into();
             } else if let Action::Purchase(item) = order
-                && controls.manual
+                && (controls.manual || item.needs_site())
                 && side.faction.product(item).size > 0
             {
                 controls.placing = Some(item);
@@ -641,264 +676,4 @@ pub fn panel(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::simulate;
-
-    /// Dispatch an actual command-row shortcut without advancing the simulation.
-    fn press(app: &mut App, key: KeyCode) {
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .press(key);
-        app.update();
-        app.world_mut()
-            .resource_mut::<ButtonInput<KeyCode>>()
-            .reset_all();
-    }
-
-    /// Drive the same UI systems as the graphical executable without a renderer.
-    fn client(replay: Replay, network: Option<crate::online::Online>) -> App {
-        let mut app = App::new();
-        app.insert_resource(Match {
-            opponent: Default::default(),
-            replay,
-            network,
-            playback: false,
-            previous: vec![],
-            phase: Phase::Setup,
-            feedback: String::new(),
-            events: vec![],
-            muted: true,
-        })
-        .init_resource::<Time<Virtual>>()
-        .init_resource::<ButtonInput<KeyCode>>()
-        .init_resource::<ButtonInput<MouseButton>>()
-        .init_resource::<Controls>()
-        .add_systems(Startup, setup)
-        .add_systems(Update, (crate::online::poll, panel).chain())
-        .add_systems(FixedUpdate, simulate);
-        app.world_mut().spawn(Window::default());
-        app.update();
-        app
-    }
-
-    #[test]
-    fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
-        use cco_network::{Role, Session};
-        use std::time::{Duration, Instant};
-        let (host, blue) = Session::open(
-            Role::Host,
-            "127.0.0.1:0".parse().unwrap(),
-            cco_core::Map::basin(),
-            9,
-        )
-        .unwrap();
-        let (guest, red) =
-            Session::open(Role::Guest, host.address(), cco_core::Map::basin(), 9).unwrap();
-        let link = |session| {
-            Some(crate::online::Online {
-                session,
-                smoke: false,
-                archive: None,
-            })
-        };
-        let mut a = client(blue, link(host));
-        let mut b = client(red, link(guest));
-        press(&mut a, KeyCode::Enter);
-        press(&mut b, KeyCode::KeyH);
-        assert!(b.world().resource::<Match>().phase == Phase::Setup);
-        press(&mut b, KeyCode::Enter);
-        let start = Instant::now();
-        let mut submitted = false;
-        loop {
-            for app in [&mut a, &mut b] {
-                app.update();
-                app.world_mut().run_schedule(FixedUpdate);
-            }
-            if !submitted && b.world().resource::<Match>().phase == Phase::Running {
-                press(&mut b, KeyCode::Space);
-                assert!(b.world().resource::<Match>().phase == Phase::Running);
-                press(&mut b, KeyCode::Digit1);
-                submitted = true;
-            }
-            if [&a, &b]
-                .iter()
-                .all(|app| app.world().resource::<Match>().replay.world().tick() >= 4)
-            {
-                break;
-            }
-            assert!(start.elapsed() < Duration::from_secs(5));
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        for app in [a, b] {
-            let game = app.world().resource::<Match>();
-            let [blue, red] = &game.replay.world().skirmish().unwrap().sides;
-            assert_eq!(blue.credits, 240);
-            assert_eq!(red.credits, 240 - Product::Converter.cost());
-        }
-    }
-
-    #[test]
-    fn faction_shortcuts_change_the_opening_and_survive_recording() {
-        let mut app = client(
-            Replay::parse(include_bytes!("../../../fixtures/basin.json"))
-                .unwrap()
-                .into_live(),
-            None,
-        );
-        for faction in [Faction::Survivors, Faction::Mutants, Faction::Relay] {
-            press(&mut app, KeyCode::KeyF);
-            press(&mut app, KeyCode::KeyG);
-            let game = app.world().resource::<Match>();
-            assert_eq!(game.opponent.factions, [faction; 2]);
-            assert_eq!(
-                game.replay
-                    .world()
-                    .skirmish()
-                    .unwrap()
-                    .sides
-                    .each_ref()
-                    .map(|s| s.faction),
-                [faction; 2]
-            );
-        }
-        let game = app.world().resource::<Match>();
-        assert_eq!(game.replay.world().health(1), Some(12));
-        press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::Digit2);
-        for _ in 0..18 {
-            app.world_mut().run_schedule(FixedUpdate);
-        }
-        press(&mut app, KeyCode::Digit1);
-        for _ in 0..70 {
-            app.world_mut().run_schedule(FixedUpdate);
-        }
-        let game = app.world().resource::<Match>();
-        let battle = game.replay.world().skirmish().unwrap();
-        assert!(
-            battle
-                .sides
-                .iter()
-                .all(|side| side.converter && side.factory)
-        );
-        assert_eq!(battle.sides[0].delivered, 64);
-        let mut replay = Replay::parse(&game.replay.completed_recording().unwrap()).unwrap();
-        while replay.step().is_some() {}
-        assert_eq!(replay.state_hash(), game.replay.state_hash());
-    }
-
-    #[test]
-    fn random_setup_keeps_the_preview_and_can_return_to_the_script() {
-        let mut app = client(Opponent::default().start(), None);
-        press(&mut app, KeyCode::KeyR);
-        press(&mut app, KeyCode::KeyT);
-        let game = app.world().resource::<Match>();
-        assert_eq!(game.replay.world().map(), Some(&cco_core::Map::basin()));
-        assert!(game.opponent.strategy.is_none());
-        press(&mut app, KeyCode::KeyR);
-        let game = app.world().resource::<Match>();
-        let Arena::Random(seed) = game.opponent.arena else {
-            panic!("expected a generated arena")
-        };
-        let map = cco_core::Map::arena(seed);
-        assert_eq!(game.replay.world().map(), Some(&map));
-        press(&mut app, KeyCode::KeyG);
-        for _ in 0..4 {
-            press(&mut app, KeyCode::KeyB);
-        }
-        press(&mut app, KeyCode::Enter);
-        for _ in 0..55 {
-            app.world_mut().run_schedule(FixedUpdate);
-        }
-        let game = app.world().resource::<Match>();
-        assert_eq!(game.replay.world().map(), Some(&map));
-        let red = &game.replay.world().skirmish().unwrap().sides[1];
-        assert_eq!(red.faction, Faction::Survivors);
-        assert!(red.factory && red.delivered > 0);
-    }
-
-    #[test]
-    fn manual_shortcuts_wait_for_a_confirmed_position() {
-        let mut app = client(Opponent::default().start(), None);
-        for key in [KeyCode::Enter, KeyCode::KeyP, KeyCode::Digit1] {
-            press(&mut app, key);
-        }
-        app.world_mut().run_schedule(FixedUpdate);
-        assert_eq!(
-            app.world().resource::<Controls>().placing,
-            Some(Product::Converter)
-        );
-        assert_eq!(
-            app.world()
-                .resource::<Match>()
-                .replay
-                .world()
-                .skirmish()
-                .unwrap()
-                .sides[0]
-                .credits,
-            240
-        );
-        press(&mut app, KeyCode::KeyP);
-        assert!(app.world().resource::<Controls>().placing.is_none());
-    }
-
-    #[test]
-    fn menu_to_victory_and_new_match() {
-        let mut app = client(
-            Replay::parse(include_bytes!("../../../fixtures/basin.json"))
-                .unwrap()
-                .into_live(),
-            None,
-        );
-        app.world_mut().run_schedule(FixedUpdate);
-        assert_eq!(app.world().resource::<Match>().replay.world().tick(), 0);
-        press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::Space);
-        app.world_mut().run_schedule(FixedUpdate);
-        assert_eq!(app.world().resource::<Match>().replay.world().tick(), 0);
-        press(&mut app, KeyCode::Space);
-        for tick in 0..210 {
-            let key = match tick {
-                0 => Some(KeyCode::Digit1),
-                16 => Some(KeyCode::Digit2),
-                37 | 55 | 94 | 135 | 163 | 190 => Some(KeyCode::Digit4),
-                120 => Some(KeyCode::KeyQ),
-                _ => None,
-            };
-            if let Some(key) = key {
-                press(&mut app, key);
-            }
-            app.world_mut().run_schedule(FixedUpdate);
-        }
-        let game = app.world().resource::<Match>();
-        assert!(game.phase == Phase::Results);
-        assert_eq!(
-            game.replay.world().skirmish().unwrap().result,
-            Some(Outcome::Winner(0))
-        );
-        let mut replay = Replay::parse(&game.replay.completed_recording().unwrap()).unwrap();
-        while replay.step().is_some() {}
-        assert_eq!(replay.state_hash(), game.replay.state_hash());
-        press(&mut app, KeyCode::Enter);
-        let reset = app.world().resource::<Match>();
-        assert!(reset.phase == Phase::Setup);
-        assert_eq!(reset.replay.world().tick(), 0);
-
-        // A selected bot must emit recorded orders without invoking the M4 script.
-        press(&mut app, KeyCode::KeyB);
-        press(&mut app, KeyCode::KeyL);
-        press(&mut app, KeyCode::Enter);
-        for _ in 0..50 {
-            app.world_mut().run_schedule(FixedUpdate);
-        }
-        let live = app.world().resource::<Match>();
-        assert_eq!(live.opponent.strategy, Some(cco_ai::Bot::Neon));
-        let red = &live.replay.world().skirmish().unwrap().sides[1];
-        assert_eq!(red.skill, Some(cco_core::Difficulty::High));
-        assert!(red.factory);
-        let mut recorded = Replay::parse(&live.replay.completed_recording().unwrap()).unwrap();
-        while recorded.step().is_some() {}
-        assert_eq!(live.replay.state_hash(), recorded.state_hash());
-    }
-}
+mod tests;

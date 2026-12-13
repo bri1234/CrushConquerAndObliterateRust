@@ -334,12 +334,11 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8, preview: 
             } else {
                 [255, 65, 41]
             };
-            for (product, built) in [
-                (cco_core::Product::Converter, side.converter),
-                (cco_core::Product::Factory, side.factory),
-            ] {
-                let (t, size) = battle.foundation(p, product).unwrap();
-                if built && w.fog(me, t) == Fog::Visible {
+            for product in cco_core::Product::BUILDINGS {
+                let Some((t, size)) = battle.foundation(p, product) else {
+                    continue;
+                };
+                if side.built(product) && w.fog(me, t) == Fog::Visible {
                     dot(t, usize::from(size) + 1, color);
                 }
             }

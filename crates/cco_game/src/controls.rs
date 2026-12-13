@@ -15,6 +15,7 @@ pub struct Controls {
     drag: Option<Vec2>,
     pub formation: Formation,
     pub manual: bool,
+    pub advanced: bool,
     pub placing: Option<cco_core::Product>,
     destinations: Vec<Tile>,
 }

@@ -78,15 +78,14 @@ pub fn show(
     }
     let world = game.replay.world();
     if let Some(b) = world.skirmish() {
-        for (item, built) in [
-            (Product::Converter, b.sides[me as usize].converter),
-            (Product::Factory, b.sides[me as usize].factory),
-        ] {
-            if !built
+        for item in Product::BUILDINGS {
+            if !b.sides[me as usize].built(item)
                 && (!controls.manual
                     || b.sides[me as usize].queue.iter().any(|j| j.product == item))
             {
-                let (t, size) = b.foundation(me, item).unwrap();
+                let Some((t, size)) = b.foundation(me, item) else {
+                    continue;
+                };
                 let edge = f32::from(size);
                 let half = (edge - 1.) * 0.5;
                 let center = position(t) + Vec3::new(half, 0.05, half);

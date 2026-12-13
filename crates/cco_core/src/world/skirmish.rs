@@ -37,9 +37,26 @@ pub enum Product {
     Factory,
     Scout,
     Striker,
+    Turbine,
+    Depot,
+    Reaper,
+    SysTech,
 }
 
 impl Product {
+    /// All structures that can have a live preview and a persistent model.
+    pub const BUILDINGS: [Self; 4] = [Self::Converter, Self::Factory, Self::Turbine, Self::Depot];
+
+    /// Additional sites always need an explicit location.
+    pub fn needs_site(self) -> bool {
+        matches!(self, Self::Turbine | Self::Depot)
+    }
+
+    /// The advanced page is shared by Series 9 and its temporary stand-ins.
+    pub fn advanced(self) -> bool {
+        self.needs_site() || matches!(self, Self::Reaper | Self::SysTech)
+    }
+
     /// Unmodified Series 9 price for legacy callers.
     pub fn cost(self) -> u16 {
         Faction::Series9.product(self).price
@@ -121,8 +138,13 @@ impl Side {
     }
     /// Round production up to a whole logical tick.
     pub fn duration(&self, item: Product) -> u16 {
-        (self.faction.product(item).ticks * self.skill.unwrap_or_default().settings().2)
-            .div_ceil(100)
+        let spec = self.faction.product(item);
+        let ticks = (spec.ticks * self.skill.unwrap_or_default().settings().2).div_ceil(100);
+        if spec.size == 0 && self.built(Product::Turbine) {
+            (ticks * 4).div_ceil(5)
+        } else {
+            ticks
+        }
     }
 
     /// Two ticks per lane step in either direction and twelve ticks at the endpoints.
@@ -157,6 +179,10 @@ impl Side {
         match item {
             Product::Converter => self.converter,
             Product::Factory => self.factory,
+            Product::Turbine | Product::Depot => {
+                self.sites.iter().any(|s| s.product == item)
+                    && !self.queue.iter().any(|j| j.product == item)
+            }
             _ => false,
         }
     }
@@ -173,12 +199,17 @@ impl Side {
     /// Explain disabled build options, including dependencies and duplicates.
     pub fn blocked(&self, item: Product) -> Option<&'static str> {
         let spec = self.faction.product(item);
+        if item.advanced() && self.faction == Faction::Relay {
+            return Some("Unavailable for Relay");
+        }
         if spec.size > 0 && (self.built(item) || self.queue.iter().any(|j| j.product == item)) {
             return Some("Site already ordered");
         }
         if let Some(&needed) = spec.requires.iter().find(|&&req| !self.built(req)) {
             return Some(match needed {
                 Product::Factory => "Build site 2 first",
+                Product::Turbine => "Build a turbine first",
+                Product::Depot => "Build a depot first",
                 _ => "Build site 1 first",
             });
         }
@@ -198,6 +229,8 @@ pub struct Skirmish {
     pub result: Option<Outcome>,
     next_id: u32,
     strikers: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    specialists: Vec<(u32, Product)>,
 }
 
 impl Default for Skirmish {
@@ -208,6 +241,7 @@ impl Default for Skirmish {
             result: None,
             next_id: 3,
             strikers: vec![],
+            specialists: vec![],
         }
     }
 }
@@ -223,7 +257,10 @@ impl Skirmish {
         if self.striker(id) {
             Product::Striker
         } else {
-            Product::Scout
+            self.specialists
+                .iter()
+                .find(|(unit, _)| *unit == id)
+                .map_or(Product::Scout, |&(_, role)| role)
         }
     }
 
@@ -284,7 +321,7 @@ impl World {
         let side = &mut battle.sides[p as usize];
         match order {
             Action::Purchase(item) | Action::Place(item, _) => {
-                if side.blocked(item).is_some() {
+                if side.blocked(item).is_some() || (item.needs_site() && plan.is_none()) {
                     return false;
                 }
                 if let Some(site) = plan {
@@ -350,6 +387,7 @@ impl World {
             match item {
                 Product::Converter => side.converter = true,
                 Product::Factory => side.factory = true,
+                Product::Depot | Product::Turbine => {}
                 _ => unreachable!(),
             }
             at
@@ -366,6 +404,8 @@ impl World {
             battle.next_id += 1;
             if item == Product::Striker {
                 battle.strikers.push(id);
+            } else if item.advanced() {
+                battle.specialists.push((id, item));
             }
             let health = battle.sides[p as usize].faction.product(item).health;
             self.units.push(Unit {
@@ -393,6 +433,9 @@ impl World {
                 .faction
                 .product(role)
                 .damage;
+            if amount == 0 {
+                continue;
+            }
             let enemy = 1 - actor.owner;
             let target = self
                 .units
@@ -417,11 +460,54 @@ impl World {
                 let side = &mut battle.sides[u.owner as usize];
                 side.credits += side.faction.salvage(side.factory);
                 battle.strikers.retain(|id| *id != u.id);
+                battle.specialists.retain(|(id, _)| *id != u.id);
                 events.push(Event::Blast(u.position.tile()));
                 events.push(Event::Destroyed(u.id));
             }
         }
         self.units.retain(|u| u.health > 0);
+    }
+
+    /// Repair survivors once per second after simultaneous damage. A depot
+    /// restores two points and a nearby technician one. Only the best applies.
+    fn service_units(&mut self) {
+        let battle = self.battle.as_ref().unwrap();
+        let depots = [0u8, 1].map(|p| {
+            battle.sides[p as usize]
+                .built(Product::Depot)
+                .then(|| battle.foundation(p, Product::Depot).unwrap().0)
+        });
+        if depots == [None, None] && battle.specialists.is_empty() {
+            return;
+        }
+        let techs: Vec<_> = self
+            .units
+            .iter()
+            .filter(|u| battle.unit_product(u.id) == Product::SysTech)
+            .map(|u| (u.id, u.owner, u.position.tile()))
+            .collect();
+        for unit in &mut self.units {
+            let at = unit.position.tile();
+            let seat = unit.owner as usize;
+            let rate = if depots[seat].is_some_and(|Tile(x, y)| {
+                let nearest = Tile(at.0.clamp(x, x + 1), at.1.clamp(y, y + 1));
+                at.distance(nearest) <= 3
+            }) {
+                2
+            } else if techs
+                .iter()
+                .any(|&(id, p, t)| p == unit.owner && id != unit.id && t.distance(at) <= 2)
+            {
+                1
+            } else {
+                continue;
+            };
+            let max = battle.sides[seat]
+                .faction
+                .product(battle.unit_product(unit.id))
+                .health;
+            unit.health = unit.health.saturating_add(rate).min(max);
+        }
     }
 
     /// Run logistics, deployment, movement, damage and victory in fixed order.
@@ -439,6 +525,7 @@ impl World {
             .advance(&mut self.units, &battle.reserved());
         if (self.tick + 1).is_multiple_of(5) {
             self.combat(events);
+            self.service_units();
         }
         self.field.as_mut().unwrap().update(&self.units);
         let battle = self.battle.as_mut().unwrap();
@@ -457,5 +544,59 @@ impl World {
             battle.result = Some(outcome);
             events.push(Event::Finished(outcome));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Scenario;
+
+    #[test]
+    fn service_uses_the_strongest_friendly_source_and_never_revives_units() {
+        let mut world = World::initial(Scenario::Skirmish, 9);
+        world.units[0].position = Tile(7, 11).into();
+        world.units[1].position = Tile(9, 11).into();
+        for unit in &mut world.units {
+            unit.health = 5;
+        }
+        world.units.push(Unit {
+            id: 3,
+            owner: 0,
+            position: Tile(8, 11).into(),
+            goal: None,
+            retries: None,
+            health: 5,
+        });
+        world
+            .battle
+            .as_mut()
+            .unwrap()
+            .specialists
+            .push((3, Product::SysTech));
+        world.service_units();
+        assert_eq!(
+            [1, 2, 3].map(|id| world.health(id)),
+            [Some(6), Some(5), Some(5)]
+        );
+        world.battle.as_mut().unwrap().sides[0].sites.push(Site {
+            at: Tile(6, 8),
+            product: Product::Depot,
+            lane: vec![],
+        });
+        world.service_units();
+        assert_eq!(
+            [1, 2, 3].map(|id| world.health(id)),
+            [Some(8), Some(5), Some(7)]
+        );
+        world.units[0].health = 9;
+        world.units[2].health = 1;
+        world.combat(&mut vec![]);
+        world.service_units();
+        assert_eq!(
+            [1, 2, 3].map(|id| world.health(id)),
+            [Some(10), Some(3), None]
+        );
+        assert!(world.skirmish().unwrap().specialists.is_empty());
     }
 }

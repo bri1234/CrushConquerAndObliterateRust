@@ -394,8 +394,10 @@ fn sync(
     if let Some(b) = battle {
         for p in 0..=1 {
             let side = &b.sides[p as usize];
-            for item in [Product::Converter, Product::Factory] {
-                let (t, size) = b.foundation(p, item).unwrap();
+            for item in Product::BUILDINGS {
+                let Some((t, size)) = b.foundation(p, item) else {
+                    continue;
+                };
                 let offset = (size as f32 - 1.) * 0.5;
                 if side.built(item) && world.fog(game.player(), t) == Fog::Visible {
                     draw(

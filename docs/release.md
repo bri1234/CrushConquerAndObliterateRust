@@ -4,7 +4,7 @@ This is a local release candidate for Windows x86-64. Use a current graphics
 driver with Vulkan or DirectX 12 support. Extract the entire ZIP into a writable
 folder. Keep the two executables, assets and documentation together.
 Open **cco_game.exe** and press **Enter** for a Series 9 skirmish. The game
-loads its 24 verified GLBs beside the executable. Rust, Blender, .NET and
+loads its 36 verified GLBs beside the executable. Rust, Blender, .NET and
 the original game files are not part of the runtime setup.
 
 ## Play
@@ -18,7 +18,10 @@ The optional Relay test faction uses other Series 9 models. Build Works
 with **2** and then a Pump with **1**. See docs/factions.md for details.
 
 For Series 9 build a converter with **1**, a factory with **2**, then scouts or strikers
-with **3** or **4**. Drag to select and right-click to move. **Q** sends
+with **3** or **4**. Toggle manual placement of sites 1 and 2 with **P**.
+Use **Tab** to see advanced orders. Place a turbine or depot with **5** or
+**6** and a left click. Train a Reaper or SysTech with **7** or **8**.
+During a match **F** cycles compact, line and column formations. Drag to select and right-click to move. **Q** sends
 combat units to the opposing headquarters. **X** cancels the last purchase.
 Pan with **WASD**, zoom with the wheel and change projection with **I**.
 **Space** pauses offline games. **M** toggles audio in setup or pause.
@@ -36,6 +39,7 @@ Run these examples from a PowerShell prompt in the extracted folder.
 .\cco_game.exe
 .\cco_game.exe --factions survivors mutants
 .\cco_game.exe fixtures\network.json
+.\cco_game.exe fixtures\series9.json
 .\cco_game.exe --random 42
 .\cco_headless.exe --generate 42 arena.json
 .\cco_game.exe --arena arena.json

@@ -109,3 +109,11 @@ if ($stats -notmatch '3 x 2  starts=0  oil=1  ground_regions=1  traversable_cell
 $null = Complete-CcoCheck (Start-CcoCheck 'editor' '--editor target/terrain.json' '1')
 if ((Get-Item -LiteralPath (Join-Path $work 'target/editor.png')).Length -lt 1024) {throw 'Missing editor capture'}
 Write-Output 'Verified standalone version 2 terrain, editor save and reload.'
+
+
+# Exercise manual placement, advanced production and formation orders in the bundle.
+Copy-Item -LiteralPath (Join-Path $root 'fixtures/series9.json') -Destination (Join-Path $work 'target/series9.json')
+$roster = Complete-CcoCheck (Start-CcoCheck 'roster' 'target/series9.json' 'roster')
+if ($roster -notmatch '(?m)^185 d6407ed345079ef7 ') {throw 'Advanced roster replay mismatch'}
+if ((Get-Item -LiteralPath (Join-Path $work 'target/roster.png')).Length -lt 1024) {throw 'Missing roster capture'}
+Write-Output 'Verified Series 9 expansion at tick 185 and captured the four advanced roles.'

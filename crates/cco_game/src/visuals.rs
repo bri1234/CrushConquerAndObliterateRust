@@ -9,7 +9,7 @@ pub struct Visual {
     pub clip: Option<usize>,
 }
 
-/// Every playable faction must provide all six roles.
+/// All factions provide six basic roles. The four advanced models are optional.
 pub struct Roster {
     pub hq: Visual,
     pub tanker: Visual,
@@ -17,6 +17,7 @@ pub struct Roster {
     factory: Visual,
     scout: Visual,
     striker: Visual,
+    advanced: Option<[Visual; 4]>,
 }
 
 impl Roster {
@@ -27,11 +28,15 @@ impl Roster {
             Product::Factory => self.factory,
             Product::Scout => self.scout,
             Product::Striker => self.striker,
+            Product::Turbine => self.advanced.unwrap()[0],
+            Product::Depot => self.advanced.unwrap()[1],
+            Product::Reaper => self.advanced.unwrap()[2],
+            Product::SysTech => self.advanced.unwrap()[3],
         }
     }
 
     /// The loading and validation paths traverse identical content.
-    pub fn all(&self) -> [Visual; 6] {
+    pub fn all(&self) -> impl Iterator<Item = Visual> {
         [
             self.hq,
             self.tanker,
@@ -40,6 +45,8 @@ impl Roster {
             self.scout,
             self.striker,
         ]
+        .into_iter()
+        .chain(self.advanced.into_iter().flatten())
     }
 }
 
@@ -49,6 +56,12 @@ const fn model(file: &'static str, scale: f32, clip: Option<usize>) -> Visual {
 }
 
 const SERIES9: Roster = Roster {
+    advanced: Some([
+        model("series9/windturbine.glb", 0.30, Some(0)),
+        model("series9/wartungsdepot.glb", 0.214, None),
+        model("series9/schnitter.glb", 0.44, Some(0)),
+        model("series9/systech.glb", 0.43, Some(0)),
+    ]),
     hq: model("series9/rechenzentrum.glb", 1. / 4.4, None),
     converter: model("series9/energiekonverter.glb", 0.245, None),
     factory: model("series9/mikroboterfabrik.glb", 0.245, None),
@@ -66,6 +79,12 @@ impl Visual {
 
 /// Each placeholder can be replaced without affecting either other faction.
 static SURVIVORS: Roster = Roster {
+    advanced: Some([
+        model("survivors/windturbine.glb", 0.30, Some(0)),
+        model("survivors/wartungsdepot.glb", 0.214, None),
+        model("survivors/schnitter.glb", 0.44, Some(0)),
+        model("survivors/systech.glb", 0.43, Some(0)),
+    ]),
     hq: SERIES9.hq.with_file("survivors/rechenzentrum.glb"),
     converter: SERIES9
         .converter
@@ -78,6 +97,12 @@ static SURVIVORS: Roster = Roster {
 
 /// Separate paths keep the Mutants independent of changes to the Survivors.
 static MUTANTS: Roster = Roster {
+    advanced: Some([
+        model("mutants/windturbine.glb", 0.30, Some(0)),
+        model("mutants/wartungsdepot.glb", 0.214, None),
+        model("mutants/schnitter.glb", 0.44, Some(0)),
+        model("mutants/systech.glb", 0.43, Some(0)),
+    ]),
     hq: SERIES9.hq.with_file("mutants/rechenzentrum.glb"),
     converter: SERIES9.converter.with_file("mutants/energiekonverter.glb"),
     factory: SERIES9.factory.with_file("mutants/mikroboterfabrik.glb"),
@@ -88,6 +113,7 @@ static MUTANTS: Roster = Roster {
 
 /// Stand-ins from the project's other Series 9 exports. No survivor or mutant art.
 static RELAY: Roster = Roster {
+    advanced: None,
     hq: model("series9/feuerleitzentrale.glb", 0.25, Some(0)),
     converter: model("series9/oelfoerderanlage.glb", 0.32, None),
     factory: model("series9/makroboterfabrik.glb", 0.24, None),
@@ -117,9 +143,9 @@ mod tests {
             (Faction::Survivors, "survivors/"),
             (Faction::Mutants, "mutants/"),
         ] {
-            let paths = roster(faction).all().map(|visual| visual.file);
+            let paths: Vec<_> = roster(faction).all().map(|visual| visual.file).collect();
             assert!(paths.iter().all(|path| path.starts_with(prefix)));
-            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 6);
+            assert_eq!(paths.into_iter().collect::<BTreeSet<_>>().len(), 10);
         }
     }
 

@@ -1,4 +1,4 @@
-# M8 faction guide
+# Faction guide
 
 Series 9 remains the default. **Survivors** and **Mutants** have separate
 IDs and independent asset directories. They currently use copies of the
@@ -36,7 +36,7 @@ cargo run --locked -- --factions relay series9 --join 127.0.0.1:47690
 
 ## Economy and production
 
-Survivors and Mutants follow the Series 9 column. All factions start with one light unit, a 150-point HQ and 2,400 oil. A delivery
+Survivors and Mutants follow the Series 9 column. All factions start with one light unit, a 150-point HQ and 2,400 oil. On the default pad a delivery
 cycle takes 20 ticks. Costs and durations below are for normal difficulty.
 The queue, cancellation and five-tick-per-second clock follow the
 [Basin guide](skirmish.md).
@@ -50,6 +50,13 @@ The queue, cancellation and five-tick-per-second clock follow the
 | 2 · Production site | Factory, 100 credits, 20 ticks, 2×2, requires Converter | Works, 80 credits, 18 ticks, 2×2 |
 | 3 · Light unit | Scout, 30 credits, 8 ticks, 10 HP, 2 damage | Skimmer, 28 credits, 7 ticks, 12 HP, 2 damage |
 | 4 · Heavy unit | Striker, 60 credits, 15 ticks, 24 HP, 5 damage | Crawler, 54 credits, 13 ticks, 22 HP, 5 damage |
+| 5 · Turbine | 65 credits, 15 ticks, 1×1, requires Converter | Unavailable |
+| 6 · Maintenance depot | 80 credits, 20 ticks, 2×2, requires Factory | Unavailable |
+| 7 · Reaper | 95 credits, 22 base ticks, 32 HP, 7 damage, requires Factory and Turbine | Unavailable |
+| 8 · SysTech | 45 credits, 13 base ticks, 12 HP, no attack, requires Factory and Depot | Unavailable |
+
+See [advanced orders](skirmish.md#advanced-orders) for the production bonus
+and automatic repairs. The new balance values are provisional.
 
 For Relay, build the Pump as soon as the Works completes. A Skimmer requires
 only the Works. Spending the Pump budget too early can delay income.
@@ -62,7 +69,7 @@ keeps the larger Series 9 pads clear so every accepted arena can host both.
 
 The local authoring folders `models/Survivors` and `models/Mutants` each
 started as a copy of the 96 Blender files and 96 GLBs under `models/Series9`.
-These folders are outside the Rust repository. Only the six runtime roles
+These folders are outside the Rust repository. Only the ten runtime roles
 per faction are staged in the repository. No authoring folder is required to play.
 
 1. Edit the appropriate faction's Blender source and export its GLB.
@@ -84,7 +91,7 @@ per faction are staged in the repository. No authoring folder is required to pla
 - The script and four planners consume the opening sequence. Route analysis
   uses the same reserved cells as movement. Difficulty scales faction prices
   and work durations before purchase and cancellation.
-- The game's `visuals.rs` catalog supplies the six roles, model paths, scale
+- The game's `visuals.rs` catalog supplies the basic and advanced roles, model paths, scale
   and optional looping clip. Swap an ordinary model by updating that catalog,
   the staged GLB and the SHA-256 manifest. The common loader uses scene zero
   and paints the material named `TeamColor`. New mechanics still require

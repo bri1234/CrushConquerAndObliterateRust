@@ -4,7 +4,13 @@ Playable skirmishes with Series 9, Survivors, Mutants and the Relay test faction
 [migration baseline](docs/baseline.md), [simulation contract](docs/simulation.md)
 and [map format and navigation rules](docs/navigation.md).
 
-![Blue base with converter, tanker and factory](docs/basin.png)
+![Series 9 base with turbine, maintenance depot, SysTech and Reaper](docs/roster.png)
+
+During a match, press **F** to cycle formations and **P** to choose sites
+for the converter and factory. **Tab** shows [advanced production](docs/skirmish.md#advanced-orders).
+Place a turbine or depot with **5** or **6**. Train a Reaper or SysTech
+with **7** or **8**. Try the demonstration with
+`cargo run --locked -- fixtures/series9.json`.
 
 ## Random skirmishes
 
