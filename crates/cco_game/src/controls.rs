@@ -22,7 +22,11 @@ pub struct Controls {
 impl Controls {
     /// Start a skirmish overlooking the friendly headquarters.
     pub fn new(world: &cco_core::World, player: u8) -> Self {
-        let center = world.skirmish().map_or(Vec3::ZERO, |battle| {
+        let focus = world
+            .map()
+            .and_then(|m| m.spawns().iter().find(|s| s.owner == player))
+            .map_or(Vec3::ZERO, |s| field::position(s.at));
+        let center = world.skirmish().map_or(focus, |battle| {
             let home = field::position(battle.layout.home(player));
             let offset = Vec3::new(2.5, 0., 0.5);
             if player == 0 {
@@ -39,13 +43,12 @@ impl Controls {
 }
 
 /// Map a logical cursor position inside the minimap back to a world tile.
-fn minimap(cursor: Vec2, height: f32) -> Option<Tile> {
+fn minimap(cursor: Vec2, height: f32, dim: [u8; 2]) -> Option<Tile> {
     let p = cursor - Vec2::new(field::PAD, height - field::PAD - field::RADAR);
     if p.min_element() < 0. || p.max_element() >= field::RADAR {
         return None;
     }
-    let grid = p * (24. / field::RADAR);
-    Some(Tile(grid.x as u8, grid.y as u8))
+    field::Overview::new(dim).pick(p / field::RADAR)
 }
 
 /// Collect click or marquee hits among visible, locally owned units only.
@@ -184,12 +187,13 @@ pub fn input(
         state.drag = None;
         return;
     }
-    let radar = minimap(cursor, window.height());
+    let dim = game.replay.world().map().unwrap().dimensions();
+    let radar = minimap(cursor, window.height(), dim);
     let ground = cam
         .viewport_to_world(transform, cursor)
         .ok()
         .and_then(|r| r.plane_intersection_point(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)))
-        .and_then(field::tile);
+        .and_then(|p| field::tile(p, dim));
     if let Some(item) = state.placing {
         state.drag = None;
         if buttons.just_pressed(MouseButton::Right) {
@@ -429,7 +433,10 @@ mod tests {
         let points = [(1, Vec2::splat(21.)), (2, Vec2::splat(40.))];
         assert_eq!(hits(&points, Vec2::splat(39.), Vec2::splat(39.)), vec![2]);
         assert_eq!(hits(&points, Vec2::splat(50.), Vec2::ZERO), vec![1, 2]);
-        assert_eq!(minimap(Vec2::new(18., 534.), 720.), Some(Tile(0, 0)));
-        assert_eq!(minimap(Vec2::new(186., 534.), 720.), None);
+        assert_eq!(
+            minimap(Vec2::new(18., 534.), 720., [24; 2]),
+            Some(Tile(0, 0))
+        );
+        assert_eq!(minimap(Vec2::new(186., 534.), 720., [24; 2]), None);
     }
 }

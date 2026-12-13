@@ -6,7 +6,7 @@ use super::{
     navigation::Fog,
     skirmish::Skirmish,
 };
-use crate::{Product, SIDE, Tile, map::AREA};
+use crate::{Product, Tile, map::Grid};
 use serde::Serialize;
 use std::collections::VecDeque;
 
@@ -48,7 +48,7 @@ fn square(Tile(x, y): Tile, size: u8) -> impl Iterator<Item = Tile> {
 }
 
 /// Preserve the original blue exit priority and rotate it for red.
-fn exits(at: Tile, p: u8) -> Vec<Tile> {
+fn exits(grid: Grid, at: Tile, p: u8) -> Vec<Tile> {
     [
         (2, 0),
         (2, 1),
@@ -63,7 +63,7 @@ fn exits(at: Tile, p: u8) -> Vec<Tile> {
     .filter_map(|(x, y)| {
         let (x, y) = if p == 0 { (x, y) } else { (1 - x, 1 - y) };
         let t = Tile(at.0.checked_add_signed(x)?, at.1.checked_add_signed(y)?);
-        (t.0 < SIDE && t.1 < SIDE).then_some(t)
+        grid.contains(t).then_some(t)
     })
     .collect()
 }
@@ -81,7 +81,7 @@ impl Skirmish {
     /// The available factory perimeter follows the chosen site.
     pub fn exits(&self, p: u8) -> Vec<Tile> {
         self.foundation(p, Product::Factory)
-            .map_or_else(Vec::new, |(at, _)| exits(at, p))
+            .map_or_else(Vec::new, |(at, _)| exits(self.layout.grid(), at, p))
     }
 
     /// Keep a default pad clear until its replacement finishes, so cancellation
@@ -126,14 +126,20 @@ impl Skirmish {
 }
 
 /// Shortest visible tanker lane. Never traverse the oil or structure itself.
-fn service(well: Tile, at: Tile, size: u8, free: impl Fn(Tile) -> bool) -> Option<Vec<Tile>> {
-    let mut previous = [None; AREA];
-    previous[well.index()] = Some(well);
+fn service(
+    grid: Grid,
+    well: Tile,
+    at: Tile,
+    size: u8,
+    free: impl Fn(Tile) -> bool,
+) -> Option<Vec<Tile>> {
+    let mut previous = vec![None; grid.area()];
+    previous[well.index(grid)] = Some(well);
     let mut queue = VecDeque::from([well]);
     while let Some(t) = queue.pop_front() {
         for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1)] {
             let next = Tile(t.0.wrapping_add_signed(dx), t.1.wrapping_add_signed(dy));
-            if next.0 >= SIDE || next.1 >= SIDE {
+            if !grid.contains(next) {
                 continue;
             }
             if t != well && next.within(at, size) {
@@ -141,12 +147,12 @@ fn service(well: Tile, at: Tile, size: u8, free: impl Fn(Tile) -> bool) -> Optio
                 let mut cursor = t;
                 while cursor != well {
                     lane.push(cursor);
-                    cursor = previous[cursor.index()]?;
+                    cursor = previous[cursor.index(grid)]?;
                 }
                 return Some(lane);
             }
-            if previous[next.index()].is_none() && free(next) {
-                previous[next.index()] = Some(t);
+            if previous[next.index(grid)].is_none() && free(next) {
+                previous[next.index(grid)] = Some(t);
                 queue.push_back(next);
             }
         }
@@ -167,16 +173,18 @@ impl World {
             return Err(PlacementError::InvalidFootprint);
         };
         let size = side.faction.product(item).size;
-        if at.0 > SIDE - size || at.1 > SIDE - size {
+        let map = self.map().ok_or(PlacementError::NoMatch)?;
+        let grid = map.grid();
+        if !grid.fits(at, size) {
             return Err(PlacementError::InvalidFootprint);
         }
         if let Some(reason) = side.blocked(item) {
             return Err(PlacementError::Unavailable(reason));
         }
-        let map = self.map().ok_or(PlacementError::NoMatch)?;
-        let mut blocked = std::array::from_fn(|i| !map.passable(Tile::from_index(i)));
+
+        let mut blocked = map.blocked();
         for t in battle.reservations(Some((p, item))) {
-            blocked[t.index()] = true;
+            blocked[t.index(grid)] = true;
         }
         let starts = [map.spawns()[0].at, map.spawns()[1].at];
         let clear = |t: Tile| {
@@ -188,33 +196,33 @@ impl World {
                     .any(|u| !u.airborne() && u.position.tile() == t)
         };
         for t in square(at, size) {
-            if !clear(t) || blocked[t.index()] {
+            if !clear(t) || blocked[t.index(grid)] {
                 return Err(PlacementError::Blocked);
             }
-            blocked[t.index()] = true;
+            blocked[t.index(grid)] = true;
         }
         let lane = if item == Product::Converter {
-            service(battle.layout.well(p), at, size, |t| {
-                clear(t) && !blocked[t.index()]
+            service(grid, battle.layout.well(p), at, size, |t| {
+                clear(t) && !blocked[t.index(grid)]
             })
             .ok_or(PlacementError::NoSupplyRoute)?
         } else {
             vec![]
         };
         for t in &lane {
-            blocked[t.index()] = true;
+            blocked[t.index(grid)] = true;
         }
-        let routes = distances(starts[0], &blocked);
-        if routes[starts[1].index()] == u16::MAX {
+        let routes = distances(grid, starts[0], &blocked);
+        if routes[starts[1].index(grid)] == u16::MAX {
             return Err(PlacementError::CutsCrossing);
         }
         for seat in 0..=1 {
             let perimeter = if seat == p && item == Product::Factory {
-                exits(at, p)
+                exits(grid, at, p)
             } else {
                 battle.exits(seat)
             };
-            if !perimeter.iter().any(|t| routes[t.index()] != u16::MAX) {
+            if !perimeter.iter().any(|t| routes[t.index(grid)] != u16::MAX) {
                 return Err(PlacementError::NoExit);
             }
         }

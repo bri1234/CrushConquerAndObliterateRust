@@ -21,8 +21,8 @@ pub const BRUSHES: [Surface; 9] = [
 /// Square view in tile space, with letterboxing on the shorter axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct View {
-    origin: IVec2,
-    span: i32,
+    pub(super) origin: IVec2,
+    pub(super) span: i32,
     pub access: bool,
 }
 

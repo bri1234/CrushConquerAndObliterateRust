@@ -40,7 +40,7 @@ cargo run --locked -- --arena basin-edit.json
 cargo run --locked -p cco_headless -- --duel neon helium 77 normal target/edited-match basin-edit.json
 ~~~
 
-Navigation accepts any valid 24 by 24 layout. For skirmishes start from
+Navigation accepts rectangular battlefields. Page Up, Page Down, Home and the arrow keys adjust the view on both file formats. For skirmishes start from
 The Basin or an [exported random arena](arenas.md). Keep that layout's
 HQs, scout positions, service lanes, wells, pads and primary exits.
 Maintain a connected route for both scouts and factory exits. Extra oil

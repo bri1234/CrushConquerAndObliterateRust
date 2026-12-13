@@ -234,7 +234,7 @@ impl Landscape {
 }
 
 /// Shared file dispatch for the editor and offline tools. A landscape
-/// cannot be passed to the fixed-size v1 simulation by accident.
+/// cannot be passed to the v1 simulation by accident.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MapFile {
     Battle(Map),

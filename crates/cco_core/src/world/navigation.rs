@@ -1,6 +1,6 @@
 //! Uniform-cost grid traversal and player-specific perception.
 use super::{Health, PlayerId, Unit, UnitId, UnitKind, World};
-use crate::{Map, SIDE, Tile, map::AREA};
+use crate::{Map, Tile, map::Grid};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -33,22 +33,23 @@ pub(super) struct Field {
 /// Find the first step of a shortest route. If the destination is blocked,
 /// minimize remaining distance, then route length, then row-major index.
 pub(super) fn route(
+    grid: Grid,
     start: Tile,
     goal: Tile,
-    blocked: &[bool; AREA],
+    blocked: &[bool],
     queue: &mut VecDeque<(Tile, Tile, u16)>,
 ) -> Tile {
-    if start == goal || (start.distance(goal) == 1 && !blocked[goal.index()]) {
+    if start == goal || (start.distance(goal) == 1 && !blocked[goal.index(grid)]) {
         return goal;
     }
     queue.clear();
     queue.push_back((start, start, 0));
-    let mut seen = *blocked;
-    seen[start.index()] = true;
-    let mut best = (start.distance(goal), 0, start.index());
+    let mut seen = blocked.to_vec();
+    seen[start.index(grid)] = true;
+    let mut best = (start.distance(goal), 0, start.index(grid));
     let mut step = start;
     while let Some((at, first, cost)) = queue.pop_front() {
-        let score = (at.distance(goal), cost, at.index());
+        let score = (at.distance(goal), cost, at.index(grid));
         if score < best {
             best = score;
             step = first;
@@ -58,8 +59,8 @@ pub(super) fn route(
         }
         for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
             let next = Tile(at.0.wrapping_add_signed(dx), at.1.wrapping_add_signed(dy));
-            if next.0 < SIDE && next.1 < SIDE && !seen[next.index()] {
-                seen[next.index()] = true;
+            if grid.contains(next) && !seen[next.index(grid)] {
+                seen[next.index(grid)] = true;
                 queue.push_back((next, if cost == 0 { next } else { first }, cost + 1));
             }
         }
@@ -68,11 +69,11 @@ pub(super) fn route(
 }
 
 /// Add an inclusive circular sight radius to an existing visibility grid.
-fn reveal(fog: &mut [Fog], at: Tile, radius: u8) {
-    for y in at.1.saturating_sub(radius)..=(at.1 + radius).min(SIDE - 1) {
-        for x in at.0.saturating_sub(radius)..=(at.0 + radius).min(SIDE - 1) {
+fn reveal(grid: Grid, fog: &mut [Fog], at: Tile, radius: u8) {
+    for y in at.1.saturating_sub(radius)..=at.1.saturating_add(radius).min(grid.height - 1) {
+        for x in at.0.saturating_sub(radius)..=at.0.saturating_add(radius).min(grid.width - 1) {
             if x.abs_diff(at.0).pow(2) + y.abs_diff(at.1).pow(2) <= radius.pow(2) {
-                fog[Tile(x, y).index()] = Fog::Visible;
+                fog[Tile(x, y).index(grid)] = Fog::Visible;
             }
         }
     }
@@ -91,13 +92,19 @@ impl Field {
         for base in self.map.bases() {
             let r = base.size / 2;
             reveal(
+                self.map.grid(),
                 &mut self.fog[base.owner as usize],
                 Tile(base.at.0 + r, base.at.1 + r),
                 6,
             );
         }
         for unit in units {
-            reveal(&mut self.fog[unit.owner as usize], unit.position.tile(), 6);
+            reveal(
+                self.map.grid(),
+                &mut self.fog[unit.owner as usize],
+                unit.position.tile(),
+                6,
+            );
         }
     }
 
@@ -106,13 +113,14 @@ impl Field {
         if !units.iter().any(|u| u.goal.is_some()) {
             return;
         }
-        let mut occupied = std::array::from_fn(|i| !self.map.passable(Tile::from_index(i)));
+        let grid = self.map.grid();
+        let mut occupied = self.map.blocked();
         for t in reserved {
-            occupied[t.index()] = true;
+            occupied[t.index(grid)] = true;
         }
         for u in units.iter() {
             if !u.airborne() {
-                occupied[u.position.tile().index()] = true;
+                occupied[u.position.tile().index(grid)] = true;
             }
         }
         // All actors move serially. The same allocation serves every search.
@@ -123,9 +131,9 @@ impl Field {
             }
             let Some(goal) = u.goal else { continue };
             let start = u.position.tile();
-            occupied[start.index()] = false;
-            let next = route(start, goal, &occupied, &mut frontier);
-            occupied[next.index()] = true;
+            occupied[start.index(grid)] = false;
+            let next = route(grid, start, goal, &occupied, &mut frontier);
+            occupied[next.index(grid)] = true;
             u.position = next.into();
             u.finish_step(start, next, goal);
         }
@@ -153,9 +161,10 @@ impl World {
                 health: Health(10),
             })
             .collect();
+        let grid = map.grid();
         let mut field = Field {
             map,
-            fog: std::array::from_fn(|_| vec![Fog::Unknown; AREA]),
+            fog: std::array::from_fn(|_| vec![Fog::Unknown; grid.area()]),
         };
         field.update(&self.units);
         self.field = Some(field);
@@ -166,24 +175,25 @@ impl World {
         let (Some(field), Some(expected)) = (&self.field, &original.field) else {
             return false;
         };
+        let grid = expected.map.grid();
         if field.map != expected.map
             || self.units.len() != expected.map.spawns().len()
-            || field.fog.iter().any(|g| g.len() != AREA)
+            || field.fog.iter().any(|g| g.len() != grid.area())
         {
             return false;
         }
-        let mut occupied = [false; AREA];
+        let mut occupied = vec![false; grid.area()];
         for (u, s) in self.units.iter().zip(&original.units) {
             let at = u.position.tile();
             if u.owner != s.owner
                 || u.id != s.id
                 || u.flight.is_some()
                 || u.boarding.is_some()
-                || !u.valid_route()
+                || !u.valid_route(grid)
                 || u.health != Health(10)
                 || !field.map.passable(at)
                 || u.position != at.into()
-                || std::mem::replace(&mut occupied[at.index()], true)
+                || std::mem::replace(&mut occupied[at.index(grid)], true)
             {
                 return false;
             }
@@ -203,13 +213,16 @@ impl World {
 
     /// Query one cell without disclosing unseen terrain.
     pub fn fog(&self, player: u8, at: Tile) -> Fog {
-        if at.0 >= SIDE || at.1 >= SIDE {
+        let Some(grid) = self.map().map(Map::grid) else {
+            return Fog::Unknown;
+        };
+        if !grid.contains(at) {
             return Fog::Unknown;
         }
         self.field
             .as_ref()
             .and_then(|f| f.fog.get(player as usize))
-            .map_or(Fog::Unknown, |g| g[at.index()])
+            .map_or(Fog::Unknown, |g| g[at.index(grid)])
     }
 
     /// Shared source of visible contacts for rendering, input and radar.
@@ -229,10 +242,7 @@ impl World {
     /// Check every cell of a square foundation against terrain and live units.
     pub fn can_place(&self, at: Tile, size: u8) -> bool {
         let Some(map) = self.map() else { return false };
-        size > 0
-            && size <= SIDE
-            && at.0 <= SIDE - size
-            && at.1 <= SIDE - size
+        map.grid().fits(at, size)
             && (at.1..at.1 + size).all(|y| (at.0..at.0 + size).all(|x| map.passable(Tile(x, y))))
             && !self
                 .battle

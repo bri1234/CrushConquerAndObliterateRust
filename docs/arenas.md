@@ -86,3 +86,32 @@ blocked. For a terrain edit, keep those tiles and routes intact.
 The original `--seed` and `--map` options still open the navigation
 sandbox. Its six-unit generator and older recordings keep their original
 behavior.
+
+## Rectangular battlefields
+
+Version 1 uses the ASCII row length and row count as width and height.
+Each axis accepts 1 through 255 tiles. Empty, ragged and oversized grids
+are rejected. A valid navigation map also needs a spawn for each player.
+The original river generator still uses 24 by 24 and the same seeds.
+
+~~~powershell
+cargo run --locked -p cco_headless -- --generate 42 target/wide.json 72 36
+cargo run --locked -- --editor target/wide.json
+cargo run --locked -- --arena target/wide.json
+cargo run --locked -p cco_headless -- --duel neon argon 42 normal target/wide-match target/wide.json
+~~~
+
+The optional width and height select a generator with two clear approaches
+and a connecting road. It needs at least 18 by 10 cells. The destination
+must be new. A duel uses two disjoint 8 by 10 camp envelopes around the
+authored 3 by 3 HQs. Supply lanes, factory exits and scouts use local offsets,
+rotated for red. The camera starts over the local settlement. The radar and
+editor preserve aspect ratio and exclude margins from picking.
+
+Navigation, sight, construction and flight use the actual row stride.
+Formation distances use wider arithmetic for opposite corners. The tests
+include a 255 by 255 grid, a 38 by 210 battlefield, recovery mid-route
+and a guest move beyond column 24 on a 72 by 16 battlefield.
+
+The seed 42 example above ran through tick 325. Both seats delivered 600 oil.
+The graphical replay and headless simulation ended at hash `3b46569d67b72044`.

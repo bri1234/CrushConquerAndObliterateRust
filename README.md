@@ -148,6 +148,15 @@ after at least 300 frames and the end of playback. The original M1
 [model preview](docs/series9.png) and [alternate projection](docs/isometric.png)
 remain available for comparison.
 
+## Rectangular skirmishes
+
+Generate a [rectangular map](docs/arenas.md#rectangular-battlefields) and start it locally.
+
+~~~powershell
+cargo run --locked -p cco_headless -- --generate 42 target/wide.json 72 36
+cargo run --locked -- --arena target/wide.json
+~~~
+
 ## Navigation sandbox
 
 Use `cargo run --locked -- --sandbox` for the M3 crossing, `--seed 123`

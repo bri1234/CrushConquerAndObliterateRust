@@ -17,7 +17,7 @@ use std::{
 };
 use wire::Wire;
 
-const PROTOCOL: u16 = 4;
+const PROTOCOL: u16 = 5;
 /// Shared fixed rate for the network contract and the graphical client.
 pub const TICK_HZ: u8 = 5;
 /// Bound total stored orders to keep a complete recording below the CLI's read limit.
@@ -94,6 +94,7 @@ pub enum State {
 
 /// One connection. Poll from the frame loop and call step at most once per fixed tick.
 pub struct Session {
+    dimensions: [u8; 2],
     address: SocketAddr,
     listener: Option<TcpListener>,
     wire: Option<Wire>,
@@ -128,6 +129,7 @@ impl Session {
         seed: u64,
         factions: [Faction; 2],
     ) -> Result<(Self, Replay), Failure> {
+        let dimensions = map.dimensions();
         let identity_map = format!("{:x}", Sha256::digest(map.document()));
         let game = Replay::multiplayer(map, seed)?.with_factions(factions)?;
         let (replay, snapshot, rules) = game.versions();
@@ -143,6 +145,7 @@ impl Session {
             initial: game.state_hash(),
         };
         let mut session = Self {
+            dimensions,
             address,
             listener: None,
             wire: None,
@@ -226,7 +229,7 @@ impl Session {
     pub fn queue(&mut self, orders: &[Intent]) -> bool {
         if self.state != State::Running
             || orders.len() > PER_TICK - self.pending.len()
-            || !valid(orders)
+            || !valid(orders, self.dimensions)
         {
             return false;
         }
@@ -276,7 +279,9 @@ impl Session {
                     if frame.tick != game.world().tick() {
                         return Err(Failure::Invalid("duplicate, late or future tick"));
                     }
-                    if !valid(&frame.orders) || frame.terminal && !frame.orders.is_empty() {
+                    if !valid(&frame.orders, self.dimensions)
+                        || frame.terminal && !frame.orders.is_empty()
+                    {
                         return Err(Failure::Invalid("invalid orders"));
                     }
                     self.received = Some(frame);

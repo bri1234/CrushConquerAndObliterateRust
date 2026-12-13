@@ -25,7 +25,9 @@ pub fn setup(
     let ground = images.add(field::image(576));
     commands.insert_resource(field::Ground(ground.clone()));
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(24., 24.))),
+        field::LandscapePlane,
+        field::plane([cco_core::SIDE; 2]),
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(1., 1.))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color_texture: Some(ground),
             perceptual_roughness: 1.,
@@ -63,7 +65,9 @@ pub fn setup(
 }
 
 /// Pan along screen axes, zoom with the wheel and compare elevations with I.
+#[allow(clippy::too_many_arguments)]
 pub fn navigate(
+    game: Res<crate::Match>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>,
     keys: Res<ButtonInput<KeyCode>>,
     wheel: Res<AccumulatedMouseScroll>,
@@ -82,7 +86,14 @@ pub fn navigate(
     let z = axis(KeyCode::KeyS, KeyCode::KeyW);
     let center = &mut controls.center;
     *center += Vec3::new(x + z, 0., z - x).normalize_or_zero() * time.delta_secs() * 8. * p.scale;
-    *center = center.clamp(Vec3::splat(-12.), Vec3::splat(12.));
+    let [w, h] = game
+        .replay
+        .world()
+        .map()
+        .unwrap()
+        .dimensions()
+        .map(f32::from);
+    *center = center.clamp(Vec3::splat(-12.), Vec3::new(w - 12., 0., h - 12.));
     if keys.just_pressed(KeyCode::KeyI) {
         *iso = !*iso;
     }

@@ -115,7 +115,7 @@ pub struct Side {
     pub hq: u16,
     pub queue: VecDeque<Job>,
     buildings: Vec<Building>,
-    pub(super) phase: u16,
+    pub(super) phase: u32,
     pub cargo: u16,
 }
 

@@ -179,7 +179,7 @@ impl World {
         let (Some((x, y)), Some((a, b))) = (self.tile(observer), self.tile(target)) else {
             return false;
         };
-        u16::from(x.abs_diff(a)).pow(2) + u16::from(y.abs_diff(b)).pow(2) <= 4
+        u32::from(x.abs_diff(a)).pow(2) + u32::from(y.abs_diff(b)).pow(2) <= 4
     }
 
     /// Apply a sorted batch, then advance movement in stable entity order.
@@ -228,15 +228,13 @@ impl World {
                 };
                 actor.redirect(None, false);
             }
-            Order::Waypoint { unit, to }
-                if self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE =>
-            {
+            Order::Waypoint { unit, to } if self.map().is_some_and(|m| m.grid().contains(to)) => {
                 return self
                     .owned_unit(player, unit)
                     .is_some_and(|actor| actor.append(to));
             }
             Order::Move { unit, to } | Order::March { unit, to }
-                if (self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE)
+                if (self.map().is_some_and(|m| m.grid().contains(to)))
                     || to.valid()
                         && matches!(
                             self.scenario,

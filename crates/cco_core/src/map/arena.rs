@@ -1,12 +1,28 @@
-//! Symmetric skirmish terrain and the two rotated starting settlements.
-use super::{Base, Map, SIDE, Spawn, Terrain};
+//! Skirmish terrain and settlement positions.
+use super::{Base, Grid, Map, SIDE, Spawn, Terrain};
 use crate::{Error, Faction, MIRROR, Product, Tile};
 use serde::{Deserialize, Serialize};
 
-/// Vertical displacement of the blue settlement. Red is rotated by half a turn.
-/// The map stores actual placements, so playback never needs the generator.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Deployment(i8);
+/// Validated supply and production coordinates for both seats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deployment(Layout);
+
+/// Keep the original scalar in old checkpoints. Other grids need two origins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Layout {
+    River(i8),
+    Camps {
+        homes: [Tile; 2],
+        dimensions: [u8; 2],
+    },
+}
+
+impl Default for Deployment {
+    fn default() -> Self {
+        Self(Layout::River(0))
+    }
+}
 
 /// Rotate a cell about the center of the grid.
 fn opposite(Tile(x, y): Tile) -> Tile {
@@ -21,11 +37,29 @@ impl Deployment {
 
     /// Convert a reference coordinate in the blue camp to a world tile.
     fn at(self, seat: u8, x: u8, y: u8) -> Tile {
-        let t = Tile(
-            x,
-            y.checked_add_signed(self.0).expect("bounded camp offset"),
-        );
-        if seat == 0 { t } else { opposite(t) }
+        let home = match self.0 {
+            Layout::River(offset) => {
+                let t = Tile(
+                    x,
+                    y.checked_add_signed(offset).expect("bounded camp offset"),
+                );
+                return if seat == 0 { t } else { opposite(t) };
+            }
+            Layout::Camps { homes, .. } => homes[seat as usize],
+        };
+        let sign = if seat == 0 { 1 } else { -1 };
+        Tile(
+            home.0.wrapping_add_signed(sign * (x as i8 - 4)),
+            home.1.wrapping_add_signed(sign * (y as i8 - 11)),
+        )
+    }
+
+    pub(crate) fn grid(self) -> Grid {
+        let [width, height] = match self.0 {
+            Layout::River(_) => [SIDE; 2],
+            Layout::Camps { dimensions, .. } => dimensions,
+        };
+        Grid { width, height }
     }
 
     /// Target of an assault and center of the headquarters footprint.
@@ -88,7 +122,7 @@ impl Deployment {
     }
 
     /// Keep blue first to preserve scout IDs across edit, play and replay.
-    fn bases(self) -> [Base; 2] {
+    pub(super) fn bases(self) -> [Base; 2] {
         [0, 1].map(|owner| {
             let Tile(x, y) = self.home(owner);
             Base {
@@ -100,7 +134,7 @@ impl Deployment {
     }
 
     /// Scouts start on the open approach to each headquarters.
-    fn spawns(self) -> [Spawn; 2] {
+    pub(super) fn spawns(self) -> [Spawn; 2] {
         [0, 1].map(|owner| Spawn {
             owner,
             at: self.at(owner, 7, 11),
@@ -113,17 +147,17 @@ impl Map {
     /// The largest footprints must fit even if a player switches factions later.
     pub fn validate_duel(&self) -> Result<Deployment, Error> {
         self.validate()?;
-        let Some(base) = self.bases.first() else {
-            return Err(Error::Schedule("missing duel headquarters"));
+        let [blue, red] = self.bases.as_slice() else {
+            return Err(Error::Schedule("expected two headquarters"));
         };
-        let layout = Deployment(base.at.1 as i8 - 10);
-        if !(-4..=4).contains(&layout.0)
-            || self.bases != layout.bases()
-            || self.spawns != layout.spawns()
-        {
-            return Err(Error::Schedule(
-                "expected mirrored headquarters and scout positions",
-            ));
+        if blue.size != 3 || red.size != 3 {
+            return Err(Error::Schedule("expected 3 by 3 headquarters"));
+        }
+        let dimensions = self.dimensions();
+        let homes = [blue, red].map(|b| Tile(b.at.0 + 1, b.at.1 + 1));
+        let layout = Deployment::camps(dimensions, homes)?;
+        if self.bases != layout.bases() || self.spawns != layout.spawns() {
+            return Err(Error::Schedule("check headquarters and scout positions"));
         }
         if layout
             .reserved(MIRROR)
@@ -161,7 +195,7 @@ impl Map {
     /// Every obstacle and clearing is paired by rotation, including the fords.
     pub fn arena(seed: u64) -> Self {
         let mut rng = Stream(seed);
-        let layout = Deployment(rng.pick(9) as i8 - 4);
+        let layout = Deployment(Layout::River(rng.pick(9) as i8 - 4));
         let mut grid = [['.'; SIDE as usize]; SIDE as usize];
         let mut paint = |t, terrain| {
             for Tile(x, y) in [t, opposite(t)] {
@@ -225,5 +259,74 @@ impl Map {
             bases: layout.bases().into(),
             spawns: layout.spawns().into(),
         }
+    }
+}
+
+impl Deployment {
+    /// Each camp needs an 8 by 10 envelope. Red faces the opposite direction.
+    pub(super) fn camps(dimensions: [u8; 2], homes: [Tile; 2]) -> Result<Self, Error> {
+        let [width, height] = dimensions.map(i16::from);
+        let [a, b] = homes;
+        let x = i16::from(a.0) - 3;
+        let y = i16::from(a.1) - 4;
+        let u = i16::from(b.0) - 4;
+        let v = i16::from(b.1) - 5;
+        if x.min(u) < 0
+            || y.min(v) < 0
+            || x.max(u) + 8 > width
+            || y.max(v) + 10 > height
+            || (x.abs_diff(u) < 8 && y.abs_diff(v) < 10)
+        {
+            return Err(Error::Schedule("camp outside the map or overlapping"));
+        }
+        if dimensions == [SIDE; 2] && a.0 == 4 && (7..=15).contains(&a.1) && b == opposite(a) {
+            return Ok(Self(Layout::River(a.1 as i8 - 11)));
+        }
+        Ok(Self(Layout::Camps { homes, dimensions }))
+    }
+}
+
+impl Map {
+    /// A seeded rectangular skirmish with clear camp approaches and a
+    /// connecting east-west road. The original generator keeps its own seeds.
+    pub fn rectangle(seed: u64, width: u8, height: u8) -> Result<Self, Error> {
+        if width < 18 || height < 10 {
+            return Err(Error::Schedule(
+                "rectangular generator requires at least 18 by 10 tiles",
+            ));
+        }
+        let mut rng = Stream(seed);
+        let y = 4 + rng.pick(height - 9);
+        let layout = Deployment::camps(
+            [width, height],
+            [Tile(3, y), Tile(width - 4, y.max(5).min(height - 5))],
+        )?;
+        let mut rows = vec![];
+        for j in 0..height {
+            let mut row = String::new();
+            for i in 0..width {
+                let t = Tile(i, j);
+                row.push(if t == layout.well(0) || t == layout.well(1) {
+                    'o'
+                } else if i < 8 || i >= width - 8 || j.abs_diff(y) <= 2 {
+                    '.'
+                } else {
+                    match rng.pick(16) {
+                        0 => '~',
+                        1 => '#',
+                        _ => '.',
+                    }
+                });
+            }
+            rows.push(row);
+        }
+        let map = Self {
+            version: 1,
+            rows,
+            bases: layout.bases().into(),
+            spawns: layout.spawns().into(),
+        };
+        map.validate_duel()?;
+        Ok(map)
     }
 }

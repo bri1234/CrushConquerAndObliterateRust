@@ -1,4 +1,4 @@
-//! Repeatable renderer workloads, deliberately independent of the 24 x 24 simulation limit.
+//! Repeatable renderer workloads, deliberately independent of the active simulation grid.
 use crate::{
     field,
     models::{Fleet, configure, setup},

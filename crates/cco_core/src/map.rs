@@ -1,11 +1,38 @@
-//! Portable square battlefields with terrain, resources and initial placements.
+//! Portable rectangular battlefields with terrain, resources and initial placements.
 use crate::{Error, Tile};
 use serde::{Deserialize, Serialize};
 
-/// Number of tiles on each side of a version-one battlefield.
+/// Side of the original Basin and the seeded river generator.
 pub const SIDE: u8 = 24;
-/// Number of cells in a row-major visibility or navigation grid.
-pub(crate) const AREA: usize = SIDE as usize * SIDE as usize;
+/// Row-major dimensions shared by navigation, vision and command validation.
+/// Both axes fit a byte. A complete path visits at most 65,025 cells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Grid {
+    pub width: u8,
+    pub height: u8,
+}
+
+impl Grid {
+    pub fn area(self) -> usize {
+        usize::from(self.width) * usize::from(self.height)
+    }
+
+    pub fn contains(self, Tile(x, y): Tile) -> bool {
+        x < self.width && y < self.height
+    }
+
+    /// Check the exclusive upper bounds without wrapping at the last tile.
+    pub fn fits(self, Tile(x, y): Tile, size: u8) -> bool {
+        size > 0
+            && x.checked_add(size).is_some_and(|end| end <= self.width)
+            && y.checked_add(size).is_some_and(|end| end <= self.height)
+    }
+
+    pub fn tile(self, i: usize) -> Tile {
+        let stride = usize::from(self.width);
+        Tile((i % stride) as u8, (i / stride) as u8)
+    }
+}
 
 /// Surface and traversal class. Deposits reserve the entire tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,12 +72,8 @@ pub struct Map {
 
 impl Tile {
     /// Index a previously checked battlefield coordinate.
-    pub(crate) fn index(self) -> usize {
-        usize::from(self.1) * usize::from(SIDE) + usize::from(self.0)
-    }
-    /// Convert a bounded grid offset to a coordinate.
-    pub(crate) fn from_index(i: usize) -> Self {
-        Self((i % usize::from(SIDE)) as u8, (i / usize::from(SIDE)) as u8)
+    pub(crate) fn index(self, grid: Grid) -> usize {
+        usize::from(self.1) * usize::from(grid.width) + usize::from(self.0)
     }
     /// Manhattan distance without byte overflow.
     pub(crate) fn distance(self, other: Self) -> u16 {
@@ -64,6 +87,27 @@ impl Tile {
 }
 
 impl Map {
+    /// Width and height in cells. Legacy documents need no additional fields.
+    pub fn dimensions(&self) -> [u8; 2] {
+        [
+            self.rows.first().map_or(0, String::len) as u8,
+            self.rows.len() as u8,
+        ]
+    }
+
+    pub(crate) fn grid(&self) -> Grid {
+        let [width, height] = self.dimensions();
+        Grid { width, height }
+    }
+
+    /// Start a movement mask with the static exclusions of this map.
+    pub(crate) fn blocked(&self) -> Vec<bool> {
+        let grid = self.grid();
+        (0..grid.area())
+            .map(|i| !self.passable(grid.tile(i)))
+            .collect()
+    }
+
     /// Decode and validate an independently stored map.
     pub fn parse(bytes: &[u8]) -> Result<Self, Error> {
         let map: Self = serde_json::from_slice(bytes)?;
@@ -126,32 +170,33 @@ impl Map {
 
     /// Reject malformed terrain and overlapping or off-map actors.
     pub(crate) fn validate(&self) -> Result<(), Error> {
+        let grid = self.grid();
         if self.version != 1
-            || self.rows.len() != SIDE as usize
-            || self
-                .rows
-                .iter()
-                .any(|r| r.len() != SIDE as usize || !r.bytes().all(|c| b".#~o".contains(&c)))
+            || grid.area() == 0
+            || self.rows.len() > u8::MAX as usize
+            || self.rows.iter().any(|r| {
+                r.len() != usize::from(grid.width) || !r.bytes().all(|c| b".#~o".contains(&c))
+            })
         {
             return Err(Error::Schedule(
                 "invalid map version, dimensions or terrain",
             ));
         }
-        let mut occupied = [false; AREA];
+        let mut occupied = vec![false; grid.area()];
         for (owner, Tile(x, y), size) in self
             .bases
             .iter()
             .map(|b| (b.owner, b.at, b.size))
             .chain(self.spawns.iter().map(|s| (s.owner, s.at, 1)))
         {
-            if owner > 1 || size == 0 || size > SIDE || x > SIDE - size || y > SIDE - size {
+            if owner > 1 || !grid.fits(Tile(x, y), size) {
                 return Err(Error::Schedule("invalid owner or footprint"));
             }
             for j in y..y + size {
                 for i in x..x + size {
                     let t = Tile(i, j);
                     if self.terrain(t) != Some(Terrain::Sand)
-                        || std::mem::replace(&mut occupied[t.index()], true)
+                        || std::mem::replace(&mut occupied[t.index(grid)], true)
                     {
                         return Err(Error::Schedule("occupied or impassable spawn"));
                     }

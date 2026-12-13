@@ -1,6 +1,6 @@
 //! Wire data and structural validation. Gameplay legality stays in cco_core.
 use super::{Failure, PER_TICK};
-use cco_core::{Action, Faction, MIRROR, SIDE, Tile};
+use cco_core::{Action, Faction, MIRROR, Tile};
 use serde::{Deserialize, Serialize};
 /// Both sides compare all negotiated values before accepting readiness.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -76,10 +76,10 @@ pub(super) fn compatible(a: &Identity, b: &Identity) -> Result<(), Failure> {
 }
 
 /// Validate structural bounds. Ownership and economics are checked by the simulation.
-pub(super) fn valid(orders: &[Intent]) -> bool {
+pub(super) fn valid(orders: &[Intent], [width, height]: [u8; 2]) -> bool {
     orders.len() <= PER_TICK
         && orders.iter().all(|i| match i {
-            Intent::Action(Action::Place(_, t)) => t.0 < SIDE && t.1 < SIDE,
+            Intent::Action(Action::Place(_, t)) => t.0 < width && t.1 < height,
             Intent::Action(Action::Board { unit, carrier }) => {
                 *unit != 0 && *carrier != 0 && unit != carrier
             }
@@ -88,6 +88,6 @@ pub(super) fn valid(orders: &[Intent]) -> bool {
             Intent::Stop { unit } => *unit != 0,
             Intent::Move { unit, to }
             | Intent::March { unit, to }
-            | Intent::Waypoint { unit, to } => *unit != 0 && to.0 < SIDE && to.1 < SIDE,
+            | Intent::Waypoint { unit, to } => *unit != 0 && to.0 < width && to.1 < height,
         })
 }

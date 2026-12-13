@@ -5,7 +5,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use cco_core::{Fog, SIDE, Terrain, Tile, World};
+use cco_core::{Fog, Terrain, Tile, World};
 
 /// Minimap size and inset in logical pixels.
 pub const RADAR: f32 = 168.;
@@ -28,17 +28,22 @@ pub fn position(t: Tile) -> Vec3 {
 }
 
 /// Pick a tile with a half-open boundary on each axis.
-pub fn tile(point: Vec3) -> Option<Tile> {
+pub fn tile(point: Vec3, dimensions: [u8; 2]) -> Option<Tile> {
     let p = point.xz() + Vec2::splat(12.);
-    (p.min_element() >= 0. && p.max_element() < 24.).then_some(Tile(p.x as u8, p.y as u8))
+    (p.min_element() >= 0. && p.cmplt(Vec2::from_array(dimensions.map(f32::from))).all())
+        .then_some(Tile(p.x as u8, p.y as u8))
 }
 
 /// Allocate a CPU-editable sRGB texture.
 pub fn image(size: u32) -> Image {
+    texture(size, size)
+}
+
+fn texture(width: u32, height: u32) -> Image {
     Image::new_fill(
         Extent3d {
-            width: size,
-            height: size,
+            width,
+            height,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
@@ -119,18 +124,65 @@ fn terrain_color(terrain: Terrain) -> [u8; 3] {
     }
 }
 
+/// Keep the same world origin when a different map is selected in setup.
+#[derive(Component)]
+pub struct LandscapePlane;
+
+pub fn plane([w, h]: [u8; 2]) -> Transform {
+    let (x, z) = (f32::from(w), f32::from(h));
+    Transform::from_xyz(x * 0.5 - 12., 0., z * 0.5 - 12.).with_scale(Vec3::new(x, 1., z))
+}
+
+/// Use the same square viewport for drawing, outlining and pointer inversion.
+pub struct Overview {
+    span: f32,
+    inset: Vec2,
+    dimensions: Vec2,
+}
+
+impl Overview {
+    pub fn new(dimensions: [u8; 2]) -> Self {
+        let dimensions = Vec2::from_array(dimensions.map(f32::from));
+        let span = dimensions.max_element();
+        Self {
+            span,
+            inset: (Vec2::splat(span) - dimensions) * 0.5,
+            dimensions,
+        }
+    }
+
+    fn project(&self, point: Vec2) -> Vec2 {
+        (point + self.inset) * (192. / self.span)
+    }
+
+    pub fn pick(&self, normalized: Vec2) -> Option<Tile> {
+        let p = normalized * self.span - self.inset;
+        (p.min_element() >= 0. && p.cmplt(self.dimensions).all())
+            .then_some(Tile(p.x as u8, p.y as u8))
+    }
+}
+
 /// Draw texture details in tile-local coordinates.
 pub(crate) fn paint(w: &World, img: &mut Image, me: u8) {
+    let [width, height] = w.map().unwrap().dimensions();
+    // Bound the longest texture edge while preserving square texels.
+    let pitch = (2048 / usize::from(width.max(height))).min(24);
+    let stride = usize::from(width) * pitch;
+    let rows = usize::from(height) * pitch;
+    if img.width() != stride as u32 || img.height() != rows as u32 {
+        *img = texture(stride as u32, rows as u32);
+    }
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
-    for y in 0..SIDE {
-        for x in 0..SIDE {
+    for y in 0..height {
+        for x in 0..width {
             let t = Tile(x, y);
             let base = palette(w, t, me);
             let kind = w.map().unwrap().terrain(t).unwrap();
             let visible = w.fog(me, t) == Fog::Visible;
-            for j in 0..24usize {
-                for i in 0..24usize {
-                    let at = (y as usize * 24 + j) * 576 + x as usize * 24 + i;
+            for j in 0..pitch {
+                for i in 0..pitch {
+                    let at = (y as usize * pitch + j) * stride + x as usize * pitch + i;
+                    let (i, j) = (i * 24 / pitch, j * 24 / pitch);
                     let mut rgb = base;
                     if visible {
                         let noise =
@@ -184,6 +236,7 @@ pub fn refresh(
     game: Res<Match>,
     controls: Res<Controls>,
     ground: Res<Ground>,
+    mut plane_transform: Single<&mut Transform, With<LandscapePlane>>,
     radar: Res<Radar>,
     mut images: ResMut<Assets<Image>>,
     mut last: Local<Vec<Fog>>,
@@ -193,12 +246,14 @@ pub fn refresh(
 ) {
     let w = game.replay.world();
     let me = game.player();
-    let fog: Vec<_> = (0..SIDE)
-        .flat_map(|y| (0..SIDE).map(move |x| w.fog(me, Tile(x, y))))
+    let dim = w.map().unwrap().dimensions();
+    let fog: Vec<_> = (0..dim[1])
+        .flat_map(|y| (0..dim[0]).map(move |x| w.fog(me, Tile(x, y))))
         .collect();
-    let switched = w.tick() == 0 && terrain.as_ref() != w.map();
+    let switched = terrain.is_none() || (w.tick() == 0 && terrain.as_ref() != w.map());
     if switched {
         *terrain = w.map().cloned();
+        **plane_transform = plane(dim);
     }
     if fog != *last || switched {
         paint(w, &mut images.get_mut(&ground.0).unwrap(), me);
@@ -239,11 +294,11 @@ pub fn refresh(
         return;
     }
     let (cam, transform) = *camera;
-    outline(cam, transform, &mut img);
+    outline(cam, transform, &mut img, Overview::new(dim));
 }
 
 /// Project the four viewport edges onto the radar. Clip samples outside the map.
-fn outline(cam: &Camera, transform: &GlobalTransform, img: &mut Image) {
+fn outline(cam: &Camera, transform: &GlobalTransform, img: &mut Image, view: Overview) {
     let Some(size) = cam.logical_viewport_size() else {
         return;
     };
@@ -257,7 +312,7 @@ fn outline(cam: &Camera, transform: &GlobalTransform, img: &mut Image) {
         cam.viewport_to_world(transform, p)
             .ok()
             .and_then(|ray| ray.plane_intersection_point(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)))
-            .map(|hit| (hit.xz() + Vec2::splat(12.)) * 8.)
+            .map(|hit| view.project(hit.xz() + Vec2::splat(12.)))
     });
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
     for i in 0..4 {
@@ -276,31 +331,30 @@ fn outline(cam: &Camera, transform: &GlobalTransform, img: &mut Image) {
 /// Rebuild the contact layer from current sight without retaining old dots.
 fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8, preview: bool) {
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            let t = Tile(x, y);
-            let terrain = w.map().unwrap().terrain(t).unwrap();
-            let mut color = if preview {
-                terrain_color(terrain)
-            } else {
-                palette(w, t, me)
-            };
-            if (preview || w.fog(me, t) == Fog::Visible) && terrain == Terrain::Oil {
-                color = [255, 190, 49]
-            }
-            for j in 0..8 {
-                for i in 0..8 {
-                    pixels[(y as usize * 8 + j) * 192 + x as usize * 8 + i][..3]
-                        .copy_from_slice(&color);
-                }
-            }
-        }
+    let dim = w.map().unwrap().dimensions();
+    let view = Overview::new(dim);
+    for (i, pixel) in pixels.iter_mut().enumerate() {
+        let normalized = Vec2::new((i % 192) as f32 + 0.5, (i / 192) as f32 + 0.5) / 192.;
+        let Some(t) = view.pick(normalized) else {
+            *pixel = [3, 8, 12, 255];
+            continue;
+        };
+        let terrain = w.map().unwrap().terrain(t).unwrap();
+        let color = if (preview || w.fog(me, t) == Fog::Visible) && terrain == Terrain::Oil {
+            [255, 190, 49]
+        } else if preview {
+            terrain_color(terrain)
+        } else {
+            palette(w, t, me)
+        };
+        pixel[..3].copy_from_slice(&color);
     }
-    let mut dot = |t: Tile, r: usize, color: [u8; 3]| {
-        let cx = t.0 as usize * 8 + 4;
-        let cy = t.1 as usize * 8 + 4;
-        for y in cy - r..=cy + r {
-            for x in cx - r..=cx + r {
+    let mut dot = |t: Tile, radius: usize, color: [u8; 3]| {
+        let c = view.project(Vec2::new(f32::from(t.0) + 0.5, f32::from(t.1) + 0.5));
+        let (cx, cy) = (c.x as usize, c.y as usize);
+        let r = radius.min((72. / view.span) as usize + 1);
+        for y in cy.saturating_sub(r)..=(cy + r).min(191) {
+            for x in cx.saturating_sub(r)..=(cx + r).min(191) {
                 pixels[y * 192 + x][..3].copy_from_slice(&color);
             }
         }
@@ -362,7 +416,7 @@ fn draw_radar(w: &World, controls: &Controls, img: &mut Image, me: u8, preview: 
             },
         );
     }
-    if let Some(t) = tile(controls.center) {
+    if let Some(t) = tile(controls.center, dim) {
         dot(t, 1, [255; 3]);
     }
 }
@@ -407,5 +461,35 @@ mod tests {
             sample(&radar, 15, 11),
             palette(game.world(), Tile(15, 11), 0)
         );
+    }
+
+    #[test]
+    fn rectangular_ground_and_overview_use_the_same_bounds() {
+        for dim in [[38, 210], [255, 10], [64, 48]] {
+            let [w, h] = dim;
+            let map = cco_core::Map::rectangle(24, w, h).unwrap();
+            let game = Replay::battlefield(map, 9).unwrap();
+            let mut ground = image(1);
+            paint(game.world(), &mut ground, 0);
+            assert_eq!(
+                ground.width() * u32::from(h),
+                ground.height() * u32::from(w)
+            );
+            let view = Overview::new(dim);
+            assert_eq!(view.pick(Vec2::ZERO), None);
+            for t in [Tile(0, 0), Tile(w - 1, h - 1)] {
+                assert_eq!(tile(position(t), dim), Some(t));
+                let px = view.project(position(t).xz() + Vec2::splat(12.));
+                assert_eq!(view.pick(px / 192.), Some(t));
+            }
+            assert_eq!(tile(position(Tile(w, h)), dim), None);
+            draw_radar(
+                game.world(),
+                &Controls::default(),
+                &mut image(192),
+                0,
+                false,
+            );
+        }
     }
 }

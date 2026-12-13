@@ -1,6 +1,6 @@
 //! One air layer above the ground grid. Only landed gliders exchange cargo.
 use super::{BattleTick, Event, Health, PlayerId, Tile, Unit, UnitId, UnitKind, World};
-use crate::{map::AREA, world::navigation::route};
+use crate::world::navigation::route;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -132,16 +132,17 @@ impl BattleTick<'_> {
             self.field.advance(self.units, reserved);
             return;
         }
-        let mut ground = std::array::from_fn(|i| !self.field.map.passable(Tile::from_index(i)));
+        let grid = self.field.map.grid();
+        let mut ground = self.field.map.blocked();
         for &t in reserved {
-            ground[t.index()] = true;
+            ground[t.index(grid)] = true;
         }
-        let mut air = [false; AREA];
+        let mut air = vec![false; grid.area()];
         for u in self.units.iter() {
             if u.airborne() {
-                air[u.position.tile().index()] = true;
+                air[u.position.tile().index(grid)] = true;
             } else {
-                ground[u.position.tile().index()] = true;
+                ground[u.position.tile().index(grid)] = true;
             }
         }
         self.fly(&mut ground, &mut air);
@@ -153,7 +154,8 @@ impl BattleTick<'_> {
 
     /// Air routes ignore terrain and ground occupancy. Touch down one tick
     /// after arrival. A blocked landing cell keeps the glider hovering.
-    fn fly(&mut self, ground: &mut [bool; AREA], air: &mut [bool; AREA]) {
+    fn fly(&mut self, ground: &mut [bool], air: &mut [bool]) {
+        let grid = self.field.map.grid();
         let mut frontier = VecDeque::new();
         for u in self.units.iter_mut() {
             let Some(flight) = &mut u.flight else {
@@ -161,23 +163,23 @@ impl BattleTick<'_> {
             };
             let at = u.position.tile();
             if let Some(goal) = u.goal {
-                if !flight.airborne && air[at.index()] {
+                if !flight.airborne && air[at.index(grid)] {
                     u.finish_step(at, at, goal);
                     continue;
                 }
                 if !flight.airborne {
-                    ground[at.index()] = false;
+                    ground[at.index(grid)] = false;
                 }
                 flight.airborne = true;
-                air[at.index()] = false;
-                let next = route(at, goal, air, &mut frontier);
-                air[next.index()] = true;
+                air[at.index(grid)] = false;
+                let next = route(grid, at, goal, air, &mut frontier);
+                air[next.index(grid)] = true;
                 u.position = next.into();
                 u.finish_step(at, next, goal);
-            } else if flight.airborne && !ground[at.index()] {
+            } else if flight.airborne && !ground[at.index(grid)] {
                 flight.airborne = false;
-                ground[at.index()] = true;
-                air[at.index()] = false;
+                ground[at.index(grid)] = true;
+                air[at.index(grid)] = false;
             }
         }
     }
@@ -239,12 +241,13 @@ impl BattleTick<'_> {
         {
             return;
         }
-        let mut occupied = [false; AREA];
+        let grid = self.field.map.grid();
+        let mut occupied = vec![false; grid.area()];
         for &t in reserved {
-            occupied[t.index()] = true;
+            occupied[t.index(grid)] = true;
         }
         for u in self.units.iter().filter(|u| !u.airborne()) {
-            occupied[u.position.tile().index()] = true;
+            occupied[u.position.tile().index(grid)] = true;
         }
         let mut returning = Vec::new();
         for carrier in self.units.iter_mut() {
@@ -260,12 +263,12 @@ impl BattleTick<'_> {
                     let at = Tile(x.wrapping_add_signed(dx), y.wrapping_add_signed(dy));
                     if flight.cargo.is_empty()
                         || !self.field.map.passable(at)
-                        || occupied[at.index()]
+                        || occupied[at.index(grid)]
                     {
                         continue;
                     }
                     let passenger = flight.cargo.remove(0);
-                    occupied[at.index()] = true;
+                    occupied[at.index(grid)] = true;
                     events.push(Event::Unloaded(
                         carrier.owner.into(),
                         passenger.id.0,

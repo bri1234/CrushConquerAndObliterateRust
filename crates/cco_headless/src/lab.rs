@@ -7,7 +7,7 @@ use cco_core::{
 };
 use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
 
-const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --generate SEED NEW_FILE | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
+const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --generate SEED NEW_FILE [WIDTH HEIGHT] | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
 
 /// Load a profile from a bot name or an explicitly provided trained JSON file.
 fn profile(arg: &str) -> Result<Profile, Box<dyn Error>> {
@@ -73,9 +73,13 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
                 std::time::Duration::from_millis(millis),
             )?;
         }
-        Some("--generate") if args.len() == 2 => {
+        Some("--generate") if matches!(args.len(), 2 | 4) => {
             let seed = args[0].parse()?;
-            let arena = Map::arena(seed);
+            let arena = if args.len() == 4 {
+                Map::rectangle(seed, args[2].parse()?, args[3].parse()?)?
+            } else {
+                Map::arena(seed)
+            };
             for p in 0..=1 {
                 cco_ai::Analysis::scan(&arena, p)?;
             }

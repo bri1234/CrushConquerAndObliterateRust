@@ -1,32 +1,45 @@
 //! Rendering of the editor canvas, hover overlay and tool palette.
 use super::{
-    BRUSHES, Canvas, Document, Label, Layout, Map, MapFile, SIDE, Terrain, Tile, View, landscape,
+    BRUSHES, Canvas, Document, Label, Layout, Map, MapFile, Terrain, Tile, View, landscape,
 };
 use bevy::prelude::*;
 /// Render a readable grid independently of fog or player visibility.
-fn raster(map: &Map, hover: Option<Tile>, image: &mut Image) {
-    if image.width() != 480 {
-        *image = crate::field::image(480);
+fn raster(map: &Map, view: View, hover: Option<Tile>, image: &mut Image) {
+    let span = view.span as usize;
+    let pitch = (768 / span).min(24);
+    let side = span * pitch;
+    if image.width() != side as u32 {
+        *image = crate::field::image(side as u32);
     }
     let pixels = image.data.as_mut().unwrap().as_chunks_mut::<4>().0;
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            let t = Tile(x, y);
+    pixels.fill([13, 26, 37, 255]);
+    for row in 0..span {
+        for col in 0..span {
+            let at = view.origin + IVec2::new(col as i32, row as i32);
+            if at.min_element() < 0 {
+                continue;
+            }
+            let t = Tile(at.x as u8, at.y as u8);
+            let Some(kind) = map.terrain(t) else {
+                continue;
+            };
+            let Tile(x, y) = t;
             let base = map
                 .bases()
                 .iter()
                 .find(|b| x >= b.at.0 && y >= b.at.1 && x < b.at.0 + b.size && y < b.at.1 + b.size);
             let spawn = map.spawns().iter().find(|s| s.at == t);
-            let color = match map.terrain(t).unwrap() {
+            let color = match kind {
                 Terrain::Sand => [180, 148, 105],
                 Terrain::Rock => [87, 79, 74],
                 Terrain::Water => [28, 101, 132],
                 Terrain::Oil => [243, 178, 53],
             };
-            for j in 0..20usize {
-                for i in 0..20usize {
+            for j in 0..pitch {
+                for i in 0..pitch {
                     let mut rgb = color;
-                    let r = (i as i16 - 10).pow(2) + (j as i16 - 10).pow(2);
+                    let r = ((i * 20 / pitch) as i16 - 10).pow(2)
+                        + ((j * 20 / pitch) as i16 - 10).pow(2);
                     if let Some(b) = base {
                         rgb = if b.owner == 0 {
                             [19, 151, 192]
@@ -46,14 +59,13 @@ fn raster(map: &Map, hover: Option<Tile>, image: &mut Image) {
                     if map.terrain(t) == Some(Terrain::Oil) && r < 38 {
                         rgb = [37, 45, 43];
                     }
-                    if i == 0 || j == 0 {
+                    if pitch >= 12 && (i == 0 || j == 0) {
                         rgb = rgb.map(|c: u8| c.saturating_sub(28));
                     }
-                    if hover == Some(t) && (i < 2 || j < 2 || i > 17 || j > 17) {
+                    if hover == Some(t) && (i == 0 || j == 0 || i + 1 == pitch || j + 1 == pitch) {
                         rgb = [255, 255, 255];
                     }
-                    pixels[(y as usize * 20 + j) * 480 + x as usize * 20 + i][..3]
-                        .copy_from_slice(&rgb);
+                    pixels[(row * pitch + j) * side + col * pitch + i][..3].copy_from_slice(&rgb);
                 }
             }
         }
@@ -70,7 +82,7 @@ fn label(doc: &Document, i: usize, hover: Option<Tile>) -> (f32, f32, f32, Strin
     };
     match i {
         0 => {
-            let [w, h] = layout.map_or([SIDE; 2], |m| m.dimensions());
+            let [w, h] = doc.dimensions();
             (
                 0.,
                 30.,
@@ -160,7 +172,7 @@ pub(super) fn draw(
     {
         let mut img = images.get_mut(&canvas.0).unwrap();
         match &doc.map {
-            MapFile::Battle(map) => raster(map, hover, &mut img),
+            MapFile::Battle(map) => raster(map, doc.view, hover, &mut img),
             MapFile::Layout(map) => landscape::raster(map, doc.view, hover, &mut img),
         }
         *last = Some((doc.map.clone(), doc.view, hover));

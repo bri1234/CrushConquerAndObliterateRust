@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** â€” M16 and M17 are complete. See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** â€” M18 adds [rectangular battlefields](docs/arenas.md#rectangular-battlefields). M19 covers playable imported terrain. See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -363,6 +363,27 @@ the remote seat and verify older recordings against the previous rules.
 water with a Scout. The [package check](scripts/verify-release.ps1) verifies
 boarding, delivery and the final tick. Core and loopback tests exercise
 checkpoint recovery and remote commands. See [evidence](docs/verification.md).
+
+### M18 — Support rectangular battlefields
+
+- Derive grid dimensions from validated rows and use them throughout
+  simulation, AI, rendering, editor tools, replays and network validation.
+- Keep the original Basin, seeded river maps and their recordings stable.
+  Offer a reproducible rectangular generator.
+
+**Exit criteria** — Exercise wide and tall maps, edge coordinates, both
+economies, camera and radar mapping, checkpoint restoration and remote orders.
+See [rectangular battlefields](docs/arenas.md#rectangular-battlefields).
+
+### M19 — Play imported terrain layouts
+
+- Resolve a two-player skirmish from an offline version 2 landscape without
+  changing the source, loading legacy graphics or requiring a campaign script.
+- Support local AI, network, editor playtesting and self-contained playback.
+
+**Exit criteria** — Check the available single-player and multiplayer layouts
+for valid starting sites, economy and connected ground routes. Test synthetic
+documents in CI and keep local conversions outside the repository.
 
 ## Engineering and documentation standards
 

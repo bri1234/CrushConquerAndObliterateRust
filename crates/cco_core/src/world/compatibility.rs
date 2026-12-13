@@ -52,7 +52,7 @@ struct SideRecord<'a> {
     queue: &'a VecDeque<Job>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     sites: Vec<&'a Site>,
-    phase: u16,
+    phase: u32,
     cargo: u16,
 }
 

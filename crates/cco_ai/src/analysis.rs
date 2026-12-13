@@ -1,5 +1,5 @@
 //! Grid analysis for skirmish production rules.
-use cco_core::{Faction, MIRROR, Map, Product, SIDE, Terrain, Tile};
+use cco_core::{Faction, MIRROR, Map, Product, Terrain, Tile};
 use std::collections::VecDeque;
 
 /// Static routing and foundation information shared across strategies.
@@ -32,7 +32,8 @@ impl Analysis {
         let open = |t| map.passable(t) && !reserved.contains(&t);
         let start = map.spawns()[p as usize].at;
         let end = map.spawns()[1 - p as usize].at;
-        let mut depth = [[u16::MAX; SIDE as usize]; SIDE as usize];
+        let [width, height] = map.dimensions();
+        let mut depth = vec![vec![u16::MAX; width as usize]; height as usize];
         depth[start.1 as usize][start.0 as usize] = 0;
         let mut queue = VecDeque::from([start]);
         while let Some(t) = queue.pop_front() {
@@ -58,8 +59,8 @@ impl Analysis {
         if !reachable(end) || !reachable(layout.exits(p)[0]) {
             return Err("isolated scout or factory exit");
         }
-        let narrow = (0..SIDE)
-            .filter(|&y| reachable(Tile(11, y)) && reachable(Tile(12, y)))
+        let narrow = (0..height)
+            .filter(|&y| reachable(Tile(width / 2 - 1, y)) && reachable(Tile(width / 2, y)))
             .count()
             < 4;
         Ok(Self {

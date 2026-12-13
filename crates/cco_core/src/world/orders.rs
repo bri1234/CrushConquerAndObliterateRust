@@ -1,6 +1,6 @@
 //! Movement order lifecycle shared by navigation and faction matches.
 use super::{Unit, UnitId, World};
-use crate::{SIDE, Tile};
+use crate::{Tile, map::Grid};
 
 /// The active destination counts towards the C# route limit.
 pub const MAX_WAYPOINTS: usize = 32;
@@ -57,7 +57,7 @@ impl Unit {
     }
 
     /// Reject invalid queue states before restoring a navigation save.
-    pub(super) fn valid_route(&self) -> bool {
+    pub(super) fn valid_route(&self, grid: Grid) -> bool {
         self.pending.len() < MAX_WAYPOINTS
             && (self.goal.is_some() || (self.pending.is_empty() && self.retries.is_none()))
             && self.retries.is_none_or(|n| n <= RETRIES)
@@ -65,7 +65,7 @@ impl Unit {
                 .goal
                 .iter()
                 .chain(&self.pending)
-                .all(|t| t.0 < SIDE && t.1 < SIDE)
+                .all(|t| grid.contains(*t))
     }
 }
 

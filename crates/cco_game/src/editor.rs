@@ -6,7 +6,7 @@ use bevy::{
     render::view::screenshot::{Screenshot, save_to_disk},
 };
 use cco_core::landscape::{MapFile, Surface};
-use cco_core::{Brush, Map, SIDE, Terrain, Tile};
+use cco_core::{Brush, Map, Terrain, Tile};
 use draw::draw;
 use landscape::View;
 use std::{
@@ -82,7 +82,7 @@ impl Document {
     /// Reset the viewport after opening or replacing a document.
     fn fit(map: &MapFile) -> View {
         match map {
-            MapFile::Battle(_) => View::fit([SIDE; 2]),
+            MapFile::Battle(m) => View::fit(m.dimensions()),
             MapFile::Layout(m) => View::fit(m.dimensions()),
         }
     }
@@ -149,11 +149,14 @@ impl Document {
 
     /// Translate a pointer in the square canvas, excluding any letterboxing.
     fn tile(&self, local: Vec2) -> Option<Tile> {
-        let dim = match &self.map {
-            MapFile::Battle(_) => [SIDE; 2],
+        self.view.tile(local, self.dimensions())
+    }
+
+    fn dimensions(&self) -> [u8; 2] {
+        match &self.map {
+            MapFile::Battle(m) => m.dimensions(),
             MapFile::Layout(m) => m.dimensions(),
-        };
-        self.view.tile(local, dim)
+        }
     }
 
     /// Give the client a private snapshot. Leave the user's file untouched.
@@ -364,10 +367,8 @@ fn edit(
             .map_or_else(|e| e.to_string(), |_| "Playtest opened".into());
     }
     let local = cursor.and_then(|p| layout.local(p));
-    if let MapFile::Layout(m) = &doc.map {
-        let dim = m.dimensions();
-        doc.view.navigate(&keys, dim, local);
-    }
+    let dim = doc.dimensions();
+    doc.view.navigate(&keys, dim, local);
     let tile = local.and_then(|p| doc.tile(p));
     if mouse.just_pressed(MouseButton::Middle)
         && let Some(t) = tile

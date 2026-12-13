@@ -16,7 +16,7 @@ and disembarks at (13, 16) at tick 75. The graphical run captures the
 Core tests cover the route limit, cancellation, capacity reservations,
 blocked exits, carrier loss and restoring a checkpoint mid-flight.
 Loopback tests issue waypoint, halt, boarding and unloading orders from
-the guest. Protocol 4 requires matching builds for live sessions.
+the guest. M17 used protocol 4. M18 introduced protocol 5 for rectangular grids.
 
 ## M13 through M15
 
@@ -127,6 +127,6 @@ The game resolved its six GLBs beside the executable.
 | Isometric display, selection, movement and visibility | [Skirmish](skirmish.md) and [navigation](navigation.md) cover the Series 9 GLBs, two camera angles, fog, radar, group orders and tile movement. Smooth subcell simulation remains deferred. |
 | Construction, harvesting, combat and scripted AI | The Basin supports a complete mirror match. Manual placement, turbine bonuses and repairs are available. Bots use the original sites and products. |
 | Lockstep, recording and review | [Network guide](multiplayer.md) covers two trusted peers. The headless inspector and checkpoints support review. No C# recording import, reconnect or public matchmaking. |
-| Random maps and headless matches | Seeded skirmishes support AI, multiplayer and map export. The 24 by 24 maps have mirrored starts and dedicated sites. The navigation generator remains available. |
+| Random maps and headless matches | Seeded skirmishes support AI, multiplayer and map export. The original 24 by 24 maps have mirrored starts. M18 also supports rectangular battlefields. The navigation generator remains available. |
 | AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. M16 adds queued movement. M17 adds transport. Full AI behavior parity remains deferred. |
 | Independent assets | Procedural terrain, Bevy font, generated cues and local Series 9 exports. No installation discovery, sprite conversion or legacy readers. Final sound, music, art, further factions and balance tables are outstanding. |

@@ -3,10 +3,10 @@ use super::{Event, Product, Side, Skirmish, Tile};
 
 impl Side {
     /// Two ticks per lane step in either direction and twelve ticks at the endpoints.
-    fn lane_steps(&self) -> u16 {
+    fn lane_steps(&self) -> u32 {
         self.custom_sites()
             .find(|s| Product::from(s.kind) == Product::Converter)
-            .map_or(2, |s| s.lane.len() as u16 - 1)
+            .map_or(2, |s| s.lane.len() as u32 - 1)
     }
 
     /// Dock at the oil field, load a finite batch, return and credit exactly once.

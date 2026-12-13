@@ -441,3 +441,30 @@ fn guest_airlift_survives_lockstep_and_playback() {
     while playback.step().is_some() {}
     assert_eq!(playback.state_hash(), pair.red.state_hash());
 }
+
+#[test]
+fn commands_follow_the_negotiated_rectangle() {
+    let map = Map::rectangle(4, 72, 16).unwrap();
+    let mut p = Pair::on_maps(map.clone(), map, 9, MIRROR, MIRROR);
+    p.host.ready();
+    p.guest.ready();
+    p.until(|p| p.host.state == State::Running && p.guest.state == State::Running);
+    p.advance();
+    assert!(!p.guest.queue(&[Intent::Move {
+        unit: 2,
+        to: Tile(6, 16)
+    }]));
+    assert!(!p.guest.queue(&[Intent::Action(Action::Place(
+        Product::Converter,
+        Tile(72, 0)
+    ))]));
+    assert!(p.guest.queue(&[Intent::March {
+        unit: 2,
+        to: Tile(50, 5)
+    }]));
+    for _ in 0..3 {
+        p.advance();
+    }
+    assert_eq!(p.blue.world().waypoints(1, 2).next(), Some(Tile(50, 5)));
+    assert_eq!(p.blue.state_hash(), p.red.state_hash());
+}

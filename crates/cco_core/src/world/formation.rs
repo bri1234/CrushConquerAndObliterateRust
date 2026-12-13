@@ -1,6 +1,6 @@
 //! Resolve one group gesture into deterministic, individually reachable goals.
 use super::World;
-use crate::{SIDE, Tile, map::AREA};
+use crate::{Tile, map::Grid};
 use std::{cmp::Reverse, collections::VecDeque};
 
 /// Alignment in map coordinates. Compact grows in square rings.
@@ -14,9 +14,9 @@ pub enum Formation {
 
 impl Formation {
     /// Prefer the requested axis, spilling into adjacent ranks near edges.
-    fn rank(self, center: Tile, at: Tile) -> (u8, u16) {
-        let x = center.0.abs_diff(at.0);
-        let y = center.1.abs_diff(at.1);
+    fn rank(self, center: Tile, at: Tile) -> (u16, u16) {
+        let x = u16::from(center.0.abs_diff(at.0));
+        let y = u16::from(center.1.abs_diff(at.1));
         (
             match self {
                 Self::Compact => x.max(y),
@@ -29,25 +29,24 @@ impl Formation {
 }
 
 /// Shortest static routes from one unit. Mobile actors never disconnect terrain.
-pub(super) fn distances(start: Tile, blocked: &[bool; AREA]) -> [u16; AREA] {
-    search(start, blocked, &mut VecDeque::new())
+pub(super) fn distances(grid: Grid, start: Tile, blocked: &[bool]) -> Vec<u16> {
+    search(grid, start, blocked, &mut VecDeque::new())
 }
 
 /// Each search visits a cell at most once. Reuse the frontier across a group.
-fn search(start: Tile, blocked: &[bool; AREA], queue: &mut VecDeque<Tile>) -> [u16; AREA] {
-    let mut depth = [u16::MAX; AREA];
-    depth[start.index()] = 0;
+fn search(grid: Grid, start: Tile, blocked: &[bool], queue: &mut VecDeque<Tile>) -> Vec<u16> {
+    let mut depth = vec![u16::MAX; grid.area()];
+    depth[start.index(grid)] = 0;
     queue.clear();
     queue.push_back(start);
     while let Some(at) = queue.pop_front() {
         for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
             let next = Tile(at.0.wrapping_add_signed(dx), at.1.wrapping_add_signed(dy));
-            if next.0 < SIDE
-                && next.1 < SIDE
-                && !blocked[next.index()]
-                && depth[next.index()] == u16::MAX
+            if grid.contains(next)
+                && !blocked[next.index(grid)]
+                && depth[next.index(grid)] == u16::MAX
             {
-                depth[next.index()] = depth[at.index()] + 1;
+                depth[next.index(grid)] = depth[at.index(grid)] + 1;
                 queue.push_back(next);
             }
         }
@@ -66,10 +65,11 @@ impl Region {
     /// terrain the Manhattan metric already gives the exact cardinal cost.
     fn claim(
         &mut self,
+        grid: Grid,
         shape: Formation,
         center: Tile,
         from: Tile,
-        blocked: &[bool; AREA],
+        blocked: &[bool],
         frontier: &mut VecDeque<Tile>,
     ) -> Option<Tile> {
         let last = *self.candidates.last()?;
@@ -80,7 +80,7 @@ impl Region {
         }
         let depth = blocked
             .contains(&true)
-            .then(|| search(from, blocked, frontier));
+            .then(|| search(grid, from, blocked, frontier));
         let (index, _) = self
             .candidates
             .iter()
@@ -90,8 +90,8 @@ impl Region {
             .min_by_key(|&(_, &at)| {
                 let cost = depth
                     .as_ref()
-                    .map_or_else(|| from.distance(at), |d| d[at.index()]);
-                (cost, at.index())
+                    .map_or_else(|| from.distance(at), |d| d[at.index(grid)]);
+                (cost, at.index(grid))
             })?;
         Some(self.candidates.swap_remove(index))
     }
@@ -108,18 +108,19 @@ impl World {
         shape: Formation,
     ) -> Vec<(u32, Tile)> {
         let Some(map) = self.map() else { return vec![] };
-        if player > 1 || center.0 >= SIDE || center.1 >= SIDE {
+        let grid = map.grid();
+        if player > 1 || !grid.contains(center) {
             return vec![];
         }
-        let mut blocked = std::array::from_fn(|i| !map.passable(Tile::from_index(i)));
+        let mut blocked = map.blocked();
         if let Some(b) = self.skirmish() {
             for at in b.reserved() {
                 if self.fog(player, at) == crate::Fog::Visible {
-                    blocked[at.index()] = true;
+                    blocked[at.index(grid)] = true;
                 }
             }
         }
-        let mut taken = blocked;
+        let mut taken = blocked.clone();
         let mut members = Vec::with_capacity(ids.len().min(self.units.len()));
         let mut flyers = Vec::new();
         let mut selected = ids.to_vec();
@@ -132,7 +133,7 @@ impl World {
                     members.push(c);
                 }
             } else if !c.airborne {
-                taken[c.at.index()] = true;
+                taken[c.at.index(grid)] = true;
             }
         }
         // Aircraft can reach a landing site across disconnected terrain.
@@ -145,15 +146,15 @@ impl World {
                 self.formation(player, &ground, center, shape)
             };
             for &(_, t) in &slots {
-                taken[t.index()] = true;
+                taken[t.index(grid)] = true;
             }
             for flyer in flyers {
-                if let Some(i) = (0..AREA).filter(|&i| !taken[i]).min_by_key(|&i| {
-                    let at = Tile::from_index(i);
+                if let Some(i) = (0..grid.area()).filter(|&i| !taken[i]).min_by_key(|&i| {
+                    let at = grid.tile(i);
                     (shape.rank(center, at), flyer.at.distance(at), i)
                 }) {
                     taken[i] = true;
-                    slots.push((flyer.id, Tile::from_index(i)));
+                    slots.push((flyer.id, grid.tile(i)));
                 }
             }
             slots.sort_unstable_by_key(|&(id, _)| id);
@@ -163,32 +164,32 @@ impl World {
         members.sort_unstable_by_key(|u| (center.distance(u.at), u.id));
         // A single click does not need region labels or a sorted slot list.
         if let [unit] = members.as_slice() {
-            let depth = distances(unit.at, &blocked);
-            if !taken[center.index()] && depth[center.index()] != u16::MAX {
+            let depth = distances(grid, unit.at, &blocked);
+            if !taken[center.index(grid)] && depth[center.index(grid)] != u16::MAX {
                 return vec![(unit.id, center)];
             }
-            return (0..AREA)
+            return (0..grid.area())
                 .filter(|&i| !taken[i] && depth[i] != u16::MAX)
-                .min_by_key(|&i| (shape.rank(center, Tile::from_index(i)), depth[i], i))
-                .map(|i| (unit.id, Tile::from_index(i)))
+                .min_by_key(|&i| (shape.rank(center, grid.tile(i)), depth[i], i))
+                .map(|i| (unit.id, grid.tile(i)))
                 .into_iter()
                 .collect();
         }
         let mut result = Vec::with_capacity(members.len());
-        let mut labels = [usize::MAX; AREA];
+        let mut labels = vec![usize::MAX; grid.area()];
         let mut regions = Vec::new();
         let mut frontier = VecDeque::new();
         for unit in members {
-            let start = unit.at.index();
+            let start = unit.at.index(grid);
             if labels[start] == usize::MAX {
                 // Reachability is symmetric on the static four-neighbor grid.
-                let depth = search(unit.at, &blocked, &mut frontier);
+                let depth = search(grid, unit.at, &blocked, &mut frontier);
                 let mut candidates = Vec::new();
                 for (i, d) in depth.into_iter().enumerate() {
                     if d != u16::MAX {
                         labels[i] = regions.len();
                         if !taken[i] {
-                            candidates.push(Tile::from_index(i));
+                            candidates.push(grid.tile(i));
                         }
                     }
                 }
@@ -196,7 +197,8 @@ impl World {
                 regions.push(Region { candidates });
             }
             let region = labels[start];
-            if let Some(at) = regions[region].claim(shape, center, unit.at, &blocked, &mut frontier)
+            if let Some(at) =
+                regions[region].claim(grid, shape, center, unit.at, &blocked, &mut frontier)
             {
                 result.push((unit, at, region));
             }
@@ -207,7 +209,7 @@ impl World {
             for j in i + 1..result.len() {
                 let (a, x, region) = &result[i];
                 let (b, y, other) = &result[j];
-                let cost = |u: Tile, v: Tile| u.distance(v).pow(2);
+                let cost = |u: Tile, v: Tile| u32::from(u.distance(v)).pow(2);
                 if region == other
                     && cost(a.at, *y) + cost(b.at, *x) < cost(a.at, *x) + cost(b.at, *y)
                 {
