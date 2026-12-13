@@ -31,6 +31,8 @@ During a match **F** cycles compact, line and column formations. Drag to select 
 combat units to the opposing headquarters. **X** cancels the last purchase.
 Pan with **WASD**, zoom with the wheel and change projection with **I**.
 **Space** pauses offline games. **M** toggles audio in setup or pause.
+**F5** saves an offline skirmish to `saves/quick.json`. **F8** in setup or
+pause restores that slot and waits for **Space**. See docs/skirmish.md.
 **F9** saves completed ticks into the current working directory under
 `target/last-match.json`. **F12** captures a frame. Both shortcuts replace
 previous output. Network games keep separate host and guest files.

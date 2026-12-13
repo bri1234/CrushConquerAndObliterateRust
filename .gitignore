@@ -25,3 +25,4 @@ rustc-ice-*.txt
 
 # Layouts converted locally from user-provided files
 /local-maps/
+/saves/

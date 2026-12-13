@@ -158,11 +158,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         feedback: String::new(),
         events: vec![],
         muted: false,
+        revision: 0,
         replay,
         playback,
         previous: vec![],
     })
     .insert_resource(controls)
+    .init_resource::<command::Slot>()
     .add_systems(
         Startup,
         (models::setup, view::setup, field::hud, command::setup),
@@ -208,6 +210,8 @@ struct Match {
     feedback: String,
     events: Vec<Event>,
     muted: bool,
+    /// Invalidate cached presentation data after replacing the world.
+    revision: u64,
 }
 
 /// Advance exactly one logical tick, independent of render frequency.
@@ -293,6 +297,7 @@ mod tests {
                     feedback: String::new(),
                     events: vec![],
                     muted: true,
+                    revision: 0,
                 })
                 .init_resource::<Trace>()
                 .add_systems(

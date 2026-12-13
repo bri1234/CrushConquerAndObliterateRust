@@ -26,11 +26,13 @@ fn client(replay: Replay, network: Option<crate::online::Online>) -> App {
         feedback: String::new(),
         events: vec![],
         muted: true,
+        revision: 0,
     })
     .init_resource::<Time<Virtual>>()
     .init_resource::<ButtonInput<KeyCode>>()
     .init_resource::<ButtonInput<MouseButton>>()
     .init_resource::<Controls>()
+    .init_resource::<Slot>()
     .add_systems(Startup, setup)
     .add_systems(
         Update,
@@ -83,6 +85,12 @@ fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
         if !submitted && b.world().resource::<Match>().phase == Phase::Running {
             press(&mut b, KeyCode::Space);
             assert!(b.world().resource::<Match>().phase == Phase::Running);
+            let items = rows(b.world().resource::<Match>(), &Controls::default());
+            assert!(
+                !items
+                    .iter()
+                    .any(|r| matches!(r.intent, Some((_, Intent::Load | Intent::Save))))
+            );
             press(&mut b, KeyCode::Digit1);
             submitted = true;
         }
@@ -439,4 +447,97 @@ fn local_browser_handles_bad_documents_pages_and_skirmish_setup() {
     fs::remove_dir(sub).unwrap();
     fs::remove_file(dir.join("report.json")).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+
+/// Use a new client and an isolated save path for each UI round trip.
+fn local_client(path: &std::path::Path) -> App {
+    let mut app = client(Opponent::default().start(), None);
+    app.insert_resource(Slot(path.to_owned()));
+    app
+}
+
+#[test]
+fn save_resume_rebuilds_script_and_bot_before_the_next_batch() {
+    for case in 0..3 {
+        let path =
+            std::env::temp_dir().join(format!("cco-ui-save-{}-{case}.json", std::process::id()));
+        let mut a = local_client(&path);
+        if case != 0 {
+            let mut game = a.world_mut().resource_mut::<Match>();
+            game.opponent.strategy = Some(cco_ai::Bot::Argon);
+            game.opponent.level = cco_core::Difficulty::High;
+            game.opponent.factions = [Faction::Survivors, Faction::Mutants];
+            game.opponent.arena = if case == 1 {
+                Arena::Random(42)
+            } else {
+                Arena::Document(
+                    cco_core::Map::rectangle(24, 36, 20).unwrap(),
+                    "training".into(),
+                )
+            };
+        }
+        press(&mut a, KeyCode::KeyH);
+        press(&mut a, KeyCode::Digit1);
+        for _ in 0..91 {
+            a.world_mut().run_schedule(FixedUpdate);
+        }
+        press(&mut a, KeyCode::Digit2);
+        press(&mut a, KeyCode::F5);
+        assert!(path.exists());
+        let mut b = local_client(&path);
+        press(&mut b, KeyCode::F8);
+        let game = b.world().resource::<Match>();
+        assert!(game.phase == Phase::Paused, "{}", game.feedback);
+        assert_eq!(game.replay.world().tick(), 91);
+        assert_eq!(b.world().resource::<Time<Virtual>>().relative_speed(), 0.5);
+        assert!(b.world().resource::<Time<Virtual>>().is_paused());
+        press(&mut b, KeyCode::Space);
+        for _ in 0..120 {
+            for app in [&mut a, &mut b] {
+                app.world_mut().run_schedule(FixedUpdate);
+            }
+            let left = &a.world().resource::<Match>().replay;
+            let right = &b.world().resource::<Match>().replay;
+            assert_eq!(left.state_hash(), right.state_hash());
+        }
+        assert!(
+            a.world().resource::<Match>().replay.recording()
+                == b.world().resource::<Match>().replay.recording()
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[test]
+fn failed_save_and_corrupt_load_leave_last_good_state_intact() {
+    let path = std::env::temp_dir().join(format!("cco-ui-broken-{}.json", std::process::id()));
+    let mut app = local_client(&path);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Space);
+    press(&mut app, KeyCode::F5);
+    let bytes = std::fs::read(&path).unwrap();
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    std::fs::File::create_new(&tmp).unwrap();
+    press(&mut app, KeyCode::F5);
+    assert_eq!(app.world().resource::<Match>().feedback, "Save failed");
+    assert!(std::fs::read(&path).unwrap() == bytes);
+    std::fs::remove_file(tmp).unwrap();
+    press(&mut app, KeyCode::Space);
+    app.world_mut().run_schedule(FixedUpdate);
+    press(&mut app, KeyCode::Space);
+    press(&mut app, KeyCode::F8);
+    assert_eq!(app.world().resource::<Match>().replay.world().tick(), 0);
+    let mut damaged: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    damaged["data"]["slow"] = true.into();
+    std::fs::write(&path, serde_json::to_vec(&damaged).unwrap()).unwrap();
+    press(&mut app, KeyCode::F8);
+    let game = app.world().resource::<Match>();
+    assert!(game.phase == Phase::Paused && game.feedback.starts_with("Load failed"));
+    assert_eq!(game.revision, 1);
+    assert_eq!(app.world().resource::<Time<Virtual>>().relative_speed(), 1.);
+    app.world_mut().resource_mut::<Match>().playback = true;
+    press(&mut app, KeyCode::F5);
+    press(&mut app, KeyCode::F8);
+    assert_eq!(app.world().resource::<Match>().revision, 1);
+    std::fs::remove_file(path).unwrap();
 }

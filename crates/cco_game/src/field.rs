@@ -177,6 +177,7 @@ pub fn refresh(
     mut last: Local<Vec<Fog>>,
     mut painter: Local<crate::terrain::Painter>,
     mut terrain: Local<Option<cco_core::Map>>,
+    mut revision: Local<u64>,
     mut label: Single<&mut Text, With<Status>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
 ) {
@@ -186,7 +187,9 @@ pub fn refresh(
     let fog: Vec<_> = (0..dim[1])
         .flat_map(|y| (0..dim[0]).map(move |x| w.fog(me, Tile(x, y))))
         .collect();
-    let switched = terrain.is_none() || (w.tick() == 0 && terrain.as_ref() != w.map());
+    let switched = terrain.is_none()
+        || ((w.tick() == 0 || *revision != game.revision) && terrain.as_ref() != w.map());
+    *revision = game.revision;
     if switched {
         last.clear();
         *terrain = w.map().cloned();

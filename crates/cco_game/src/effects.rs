@@ -8,7 +8,9 @@ use std::time::Duration;
 pub struct Flash(Tile, Tile, f32);
 
 /// Play one short synthesized placeholder tone per event batch.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
+    mut revision: Local<u64>,
     mut game: ResMut<Match>,
     controls: Res<crate::controls::Controls>,
     mut commands: Commands,
@@ -17,6 +19,10 @@ pub fn show(
     mut flashes: Local<Vec<Flash>>,
     mut gizmos: Gizmos,
 ) {
+    if *revision != game.revision {
+        flashes.clear();
+        *revision = game.revision;
+    }
     let me = game.player();
     let faction = game
         .replay

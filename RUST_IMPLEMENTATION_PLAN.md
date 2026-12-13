@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M20 and M21 are complete. See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M22 is complete. See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -419,6 +419,29 @@ loading, fallback behavior, fog and the standalone build.
 **Result** — The [ground painter](docs/terrain.md) supports fourteen optional
 PNGs, generated materials, fog-aware transitions and both map families.
 See [verification](docs/verification.md#m21).
+
+### M22 — Save and resume offline skirmishes
+
+- Save an active local skirmish from the game, including its resolved map,
+  orders awaiting the next tick, factions, speed, AI settings and progress.
+- Load from setup or pause. Validate before replacing a live match and
+  preserve the previous save when writing fails. Keep F9 replay export separate.
+
+**Exit criteria** — Resume scripted and external opponents, compare subsequent
+orders and hashes, reject damaged saves and exclude LAN and replay sessions.
+
+**Result** — The [offline slot](docs/skirmish.md#save-and-resume) supports
+the scripted game and bot skirmishes. See [verification](docs/verification.md#m22).
+
+### M23 — Review recordings in the graphical client
+
+- Provide a playback timeline, pause, single steps, jumps and speed controls
+  for both navigation and skirmish recordings. Preserve read-only playback.
+- Clear stale effects and interpolation on seeks. Keep the original recording
+  usable independently of any saved game or local scenario.
+
+**Exit criteria** — Compare forward, backward and terminal positions with
+linear simulation for old and current formats. Verify controls in the client.
 
 ## Engineering and documentation standards
 

@@ -117,6 +117,32 @@ toward Blue. Both commanders use the same pricing and queue rules. Destroy
 the opposing HQ to win. At 1,800 ticks remaining HQ integrity decides the
 match. Equal values produce a draw, including simultaneous destruction.
 
+## Save and resume
+
+Press **F5** during an offline skirmish or use **Save game** in the
+pause menu. This replaces the single slot `saves/quick.json` under the
+current working directory. To resume, press **F8** in skirmish setup
+or in the pause menu. Loading replaces the current match after validation.
+The restored game stays paused until **Space**. You can copy the save
+between installations of the same build. Start the game in the directory
+containing the `saves` folder. The source map is not needed.
+
+The save includes the original match horizon, seed, scenario, factions,
+bot, difficulty, normal or half speed, elapsed ticks, and pending player
+orders. The built-in Basin is identified by its scenario. Generated and
+custom battlefields are embedded in full. Loading centers the camera on
+your headquarters and clears the selection. Sound settings stay local.
+Network matches, the navigation sandbox, results and replay playback do
+not use this slot. **F9** still exports a recording for review.
+
+The client writes and flushes a temporary sibling before renaming it.
+Unreadable files, files above 32 MiB, incompatible versions and checksum
+failures leave the current game untouched. The checksum detects accidental
+changes. It is not a signature. The game regenerates red orders from the
+recorded initial conditions, checks the entire command stream and verifies
+the world hash at the saved tick. Changes to AI logic can therefore make
+a save incompatible. An exported replay requires no AI reconstruction.
+
 ## Verification and limits
 
 F9 writes completed commands to target/last-match.json. Play the recording

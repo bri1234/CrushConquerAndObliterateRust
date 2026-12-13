@@ -52,6 +52,7 @@ function Complete-CcoCheck($Run) {
 }
 
 $live = Complete-CcoCheck (Start-CcoCheck 'live' '' 'release')
+if (!$live.Contains('RESUMED tick=70')) {throw 'Quick save did not resume'}
 if ($live -notmatch 'VERIFIED blue tick=(\d+) hash=([a-f0-9]{16})') {throw 'No live victory'}
 $tick,$hash = $Matches[1],$Matches[2]
 $replay = Complete-CcoCheck (Start-CcoCheck 'replay' 'target/skirmish.json' 'release')

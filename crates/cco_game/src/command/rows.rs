@@ -31,6 +31,11 @@ pub(super) fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
             Some(list) => list.rows(),
             None => setup(game, b, us, sound),
         },
+        Phase::Paused if game.playback => vec![
+            Item::label("REPLAY PAUSED", 27., 66., CYAN),
+            Item::button("[Space]   Resume", KeyCode::Space, Intent::Resume),
+            sound,
+        ],
         Phase::Paused => vec![
             Item::label("PAUSED", 27., 66., CYAN),
             Item::label(
@@ -39,6 +44,9 @@ pub(super) fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
                 80.,
                 MUTED,
             ),
+            Item::label(&game.feedback, 14., 34., GOLD),
+            Item::button("[F5]      Save game", KeyCode::F5, Intent::Save),
+            Item::button("[F8]      Load last save", KeyCode::F8, Intent::Load),
             Item::button("[Space]   Resume", KeyCode::Space, Intent::Resume),
             sound,
         ],
@@ -175,7 +183,11 @@ fn setup(game: &Match, b: &Skirmish, us: &Side, sound: Item) -> Vec<Item> {
             Intent::Basin,
         ),
         Item::label(
-            "Destroy the red headquarters. Defend yours.",
+            if game.feedback.starts_with("Load ") {
+                &game.feedback
+            } else {
+                "Destroy the red headquarters. Defend yours."
+            },
             15.,
             34.,
             GOLD,
@@ -222,6 +234,7 @@ fn setup(game: &Match, b: &Skirmish, us: &Side, sound: Item) -> Vec<Item> {
             KeyCode::KeyL,
             Intent::Level,
         ),
+        Item::button("[F8]      Load last save", KeyCode::F8, Intent::Load),
         Item::button("[Enter]   Start skirmish", KeyCode::Enter, Intent::Start),
         Item::button("[H]       Start at half speed", KeyCode::KeyH, Intent::Slow),
         sound,

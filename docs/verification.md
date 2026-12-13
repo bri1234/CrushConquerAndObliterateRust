@@ -5,6 +5,15 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M22
+
+The graphical check saves the Basin match at tick 70, pauses at 75,
+loads tick 70 and resumes to a blue victory at 195 (`386c8c4d06969f1f`).
+Smoke mode uses `target/acceptance-quick.json`. Tests restore scripted,
+seeded and rectangular games in independent clients, compare 120
+subsequent tick hashes and the command stream, simulate a failed write
+and reject a modified checksum without replacing the active game.
+
 ## M21
 
 The [terrain tests](terrain.md#rendering-and-verification) compare

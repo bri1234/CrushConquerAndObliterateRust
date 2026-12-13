@@ -12,15 +12,36 @@ pub fn install(app: &mut App, playback: bool) {
     .insert_resource(bevy::winit::WinitSettings::continuous())
     .add_systems(Update, verify.after(command::panel));
     if !playback {
-        app.add_systems(Update, play.before(command::panel));
+        app.insert_resource(command::Slot("target/acceptance-quick.json".into()))
+            .add_systems(Update, play.before(command::panel));
     }
 }
 
 /// Supply shortcuts through the same path as a manual skirmish.
-fn play(game: Res<Match>, mut keys: ResMut<ButtonInput<KeyCode>>) {
+fn play(game: Res<Match>, mut keys: ResMut<ButtonInput<KeyCode>>, mut saved: Local<bool>) {
     keys.reset_all();
+    let tick = game.replay.world().tick();
     let key = if game.phase == Phase::Setup {
         KeyCode::Enter
+    } else if game.phase == Phase::Paused {
+        if game.revision == 0 {
+            assert_eq!(tick, 75);
+            assert!(
+                !game.feedback.starts_with("Load failed"),
+                "{}",
+                game.feedback
+            );
+            KeyCode::F8
+        } else {
+            assert_eq!(tick, 70);
+            println!("RESUMED tick=70");
+            KeyCode::Space
+        }
+    } else if tick == 70 && !*saved {
+        *saved = true;
+        KeyCode::F5
+    } else if tick == 75 && game.revision == 0 {
+        KeyCode::Space
     } else {
         let side = &game.replay.world().skirmish().unwrap().sides[0];
         let [first, second] = side.faction.rules().opening;

@@ -4,7 +4,9 @@ use bevy::prelude::*;
 use cco_core::{Action, Faction, Product, Replay};
 mod catalog;
 mod rows;
+mod save;
 use rows::rows;
+pub(crate) use save::Slot;
 
 /// Opponent selection is local. Record the faction pairing, production settings and issued commands.
 #[derive(Default)]
@@ -110,6 +112,8 @@ enum Intent {
     Slow,
     Resume,
     Pause,
+    Save,
+    Load,
     Restart,
     Order(Action),
     Sound,
@@ -161,7 +165,9 @@ const PRODUCTS: [(KeyCode, Product); 9] = [
 ];
 
 /// Process the chosen row before world input. Freeze simulation and interpolation together.
+#[allow(clippy::too_many_arguments)]
 pub fn panel(
+    slot: Res<Slot>,
     mut game: ResMut<Match>,
     mut controls: ResMut<Controls>,
     window: Single<&Window>,
@@ -193,7 +199,11 @@ pub fn panel(
     } else {
         12.
     };
-    let mut action = None;
+    let mut action = (game.phase == Phase::Running
+        && !game.playback
+        && game.network.is_none()
+        && keys.just_pressed(KeyCode::F5))
+    .then_some(Intent::Save);
     if !modal
         && !game.playback
         && let Some(&(_, item)) = PRODUCTS.iter().find(|(key, _)| keys.just_pressed(*key))
@@ -243,13 +253,20 @@ pub fn panel(
         mouse.clear_just_pressed(MouseButton::Left);
     }
     if let Some(intent) = action {
-        dispatch(intent, &mut game, &mut controls, &mut clock);
+        dispatch(intent, &mut game, &mut controls, &mut clock, &slot);
     }
 }
 
 /// Dispatch the same intent for keyboard and mouse after resolving hit tests.
-fn dispatch(action: Intent, game: &mut Match, controls: &mut Controls, clock: &mut Time<Virtual>) {
+fn dispatch(
+    action: Intent,
+    game: &mut Match,
+    controls: &mut Controls,
+    clock: &mut Time<Virtual>,
+    slot: &Slot,
+) {
     match action {
+        Intent::Save | Intent::Load => slot.apply(action, game, controls, clock),
         Intent::Maps => {
             game.opponent.catalog = if game.opponent.catalog.is_some() {
                 None

@@ -2186,6 +2186,7 @@ dependencies = [
  "cco_core",
  "cco_network",
  "image",
+ "serde",
  "serde_json",
  "sha2",
 ]

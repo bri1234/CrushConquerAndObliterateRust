@@ -354,6 +354,35 @@ impl Replay {
         }
     }
 
+    /// Reconstruct an unfinished offline battle and its external controller.
+    /// Keep blue orders at the saved boundary. Red orders must be regenerated
+    /// exactly by the supplied controller, including its hidden counters.
+    pub fn resume_battle(
+        mut self,
+        tick: u32,
+        mut decide: impl FnMut(&mut Self),
+    ) -> Result<Self, Error> {
+        if self.world.tick() != 0
+            || self.input.version != REPLAY_VERSION
+            || self.world.skirmish().is_none()
+            || self.input.ticks != 1800
+            || tick >= self.input.ticks
+            || self.input.commands.last().is_some_and(|c| c.tick > tick)
+        {
+            return Err(Error::Checkpoint);
+        }
+        let expected = digest(&self.input);
+        self.input.commands.retain(|c| c.player == 0);
+        for _ in 0..tick {
+            decide(&mut self);
+            self.step().ok_or(Error::Checkpoint)?;
+        }
+        if self.finished() || digest(&self.input) != expected {
+            return Err(Error::Checkpoint);
+        }
+        Ok(self)
+    }
+
     /// Export the sorted input for independent verification.
     pub fn recording(&self) -> Vec<u8> {
         serde_json::to_vec(&self.input).expect("recording is JSON representable")
@@ -363,6 +392,11 @@ impl Replay {
     pub fn finished(&self) -> bool {
         self.world.tick() == self.input.ticks
             || self.world.skirmish().is_some_and(|s| s.result.is_some())
+    }
+
+    /// Scenario seed used to initialize external controllers.
+    pub fn seed(&self) -> u64 {
+        self.input.seed
     }
 
     /// Access the state without exposing mutation to clients.
