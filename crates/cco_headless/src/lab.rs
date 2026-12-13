@@ -1,7 +1,10 @@
 //! Offline AI tools, map checks and human-readable replay inspection.
 use super::read;
 use cco_ai::{BOTS, LEVELS, Profile, league};
-use cco_core::{Map, Replay};
+use cco_core::{
+    Map, Replay,
+    landscape::{Kind, MapFile},
+};
 use std::{error::Error, ffi::OsString, fs, io::Write, path::Path};
 
 const USAGE: &str = "--benchmark | --net-check NEW_DIR [DELAY_MS] | --generate SEED NEW_FILE | --map FILE | --inspect RECORDING [TICK] | [--factions BLUE_ID RED_ID] --duel BLUE RED SEED LEVEL NEW_DIR [MAP] | --tournament SEED ROUNDS LEVEL [MAP] | --train BOT SEED ROUNDS LEVEL NEW_DIR [MAP]";
@@ -80,7 +83,31 @@ pub fn run(mode: OsString, values: Vec<OsString>) -> Result<(), Box<dyn Error>> 
             println!("Saved skirmish map for seed {seed} to {}", args[1]);
         }
         Some("--map") if args.len() == 1 => {
-            let mut r = Replay::battlefield(map(0)?, 9)?;
+            let file = if args[0].starts_with("random:") {
+                MapFile::Battle(map(0)?)
+            } else {
+                MapFile::parse(&read(Path::new(args[0]))?)?
+            };
+            let layout = match file {
+                MapFile::Battle(map) => map,
+                MapFile::Layout(m) => {
+                    let [w, h] = m.dimensions();
+                    let starts = m
+                        .landmarks()
+                        .iter()
+                        .filter(|l| l.kind == Kind::Start)
+                        .count();
+                    let oil = m.landmarks().len() - starts;
+                    let regions = m.regions(1);
+                    println!(
+                        "Valid landscape {w} x {h}  starts={starts}  oil={oil}  ground_regions={}  traversable_cells={}",
+                        regions.len(),
+                        regions.iter().sum::<usize>()
+                    );
+                    return Ok(());
+                }
+            };
+            let mut r = Replay::battlefield(layout, 9)?;
             let w = r.world();
             let layout = w.map().unwrap();
             let n = layout.spawns().len();

@@ -1,5 +1,8 @@
 # Map editor
 
+For a version 2 landscape, use the [terrain layout controls](map-import.md#inspect-and-edit).
+This page describes the version 1 navigation and skirmish editor.
+
 ~~~powershell
 cargo run --locked -- --editor basin-edit.json
 ~~~

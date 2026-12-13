@@ -2,6 +2,8 @@
 
 Use [seeded skirmishes](arenas.md) for a generated match with production and victory conditions.
 
+See [offline terrain import](map-import.md) for the version 2 layout format and its movement masks.
+
 ## Battlefield format
 
 The [crossing recording](../fixtures/crossing.json) contains a standalone map

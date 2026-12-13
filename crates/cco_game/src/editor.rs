@@ -1,9 +1,12 @@
 //! Top-down map editor. Playtests open a snapshot in a separate game window.
+mod landscape;
 use bevy::{
     prelude::*,
     render::view::screenshot::{Screenshot, save_to_disk},
 };
+use cco_core::landscape::{MapFile, Surface};
 use cco_core::{Brush, Map, SIDE, Terrain, Tile};
+use landscape::View;
 use std::{
     fs,
     path::PathBuf,
@@ -36,10 +39,12 @@ const KEYS: [KeyCode; 9] = [
 /// The editor owns a validated document, its undo history and the last on-disk version.
 #[derive(Resource)]
 struct Document {
-    map: Map,
+    map: MapFile,
+    view: View,
+    sample: Option<Surface>,
     path: PathBuf,
     saved: Option<Vec<u8>>,
-    history: Vec<Map>,
+    history: Vec<MapFile>,
     brush: usize,
     status: String,
     child: Option<Child>,
@@ -55,10 +60,12 @@ impl Document {
             Err(err) => return Err(err.into()),
         };
         let map = match &saved {
-            Some(bytes) => Map::parse(bytes)?,
-            None => Map::basin(),
+            Some(bytes) => MapFile::parse(bytes)?,
+            None => MapFile::Battle(Map::basin()),
         };
         Ok(Self {
+            view: Self::fit(&map),
+            sample: None,
             map,
             path,
             saved,
@@ -70,11 +77,27 @@ impl Document {
         })
     }
 
+    /// Reset the viewport after opening or replacing a document.
+    fn fit(map: &MapFile) -> View {
+        match map {
+            MapFile::Battle(_) => View::fit([SIDE; 2]),
+            MapFile::Layout(m) => View::fit(m.dimensions()),
+        }
+    }
+
+    /// Keep a bounded undo stack for painted tiles and reloads.
+    fn remember(&mut self, old: MapFile) {
+        if self.history.len() >= 128 {
+            self.history.remove(0);
+        }
+        self.history.push(old);
+    }
+
     /// Reject conflicting external edits instead of silently overwriting them.
     fn save(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         use std::io::Write;
         let bytes = self.map.document();
-        Map::parse(&bytes)?;
+        MapFile::parse(&bytes)?;
         if let Some(old) = &self.saved {
             if fs::read(&self.path)? != *old {
                 return Err("file changed on disk".into());
@@ -87,31 +110,62 @@ impl Document {
         Ok(())
     }
 
-    /// Keep a bounded undo stack and never commit an invalid edit.
-    fn apply(&mut self, t: Tile, brush: Brush) {
+    /// Apply the selected brush only in the matching document mode.
+    fn apply(&mut self, t: Tile, erase: bool) {
         let before = self.map.clone();
-        match self.map.edit(t, brush) {
+        let result = match &mut self.map {
+            MapFile::Battle(map) => map
+                .edit(
+                    t,
+                    if erase {
+                        Brush::Paint(Terrain::Sand)
+                    } else {
+                        BRUSHES[self.brush].0
+                    },
+                )
+                .map_err(|e| e.to_string()),
+            MapFile::Layout(map) => map
+                .paint(
+                    t,
+                    if erase {
+                        Surface::Open
+                    } else {
+                        self.sample.unwrap_or(landscape::BRUSHES[self.brush])
+                    },
+                )
+                .map_err(|e| e.to_string()),
+        };
+        match result {
             Ok(()) if self.map != before => {
-                if self.history.len() == 128 {
-                    self.history.remove(0);
-                }
-                self.history.push(before);
+                self.remember(before);
                 self.status = "Edited".into();
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => self.status = e,
             _ => {}
         }
+    }
+
+    /// Translate a pointer in the square canvas, excluding any letterboxing.
+    fn tile(&self, local: Vec2) -> Option<Tile> {
+        let dim = match &self.map {
+            MapFile::Battle(_) => [SIDE; 2],
+            MapFile::Layout(m) => m.dimensions(),
+        };
+        self.view.tile(local, dim)
     }
 
     /// Give the client a private snapshot. Leave the user's file untouched.
     fn play(&mut self, duel: bool) -> Result<(), Box<dyn std::error::Error>> {
         use std::io::Write;
+        let MapFile::Battle(map) = &self.map else {
+            return Err("Terrain layout only. No playable scenario.".into());
+        };
         if self.child.is_some() {
             return Err("close the open playtest first".into());
         }
         if duel {
             for p in 0..=1 {
-                cco_ai::Analysis::scan(&self.map, p)?;
+                cco_ai::Analysis::scan(map, p)?;
             }
         }
         let path = std::env::temp_dir().join(format!(
@@ -157,6 +211,9 @@ impl Document {
 /// Run the authoring surface without starting a simulation.
 pub fn run(path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     let doc = Document::open(path)?;
+    if std::env::var_os("CCO_SMOKE").is_some() {
+        fs::create_dir_all("target")?;
+    }
     App::new()
         .insert_resource(doc)
         .insert_resource(ClearColor(Color::srgb_u8(9, 18, 26)))
@@ -173,7 +230,7 @@ pub fn run(path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Canvas texture, with 20 pixels per terrain cell.
+/// Canvas texture shared by both file versions.
 #[derive(Resource)]
 struct Canvas(Handle<Image>);
 
@@ -196,6 +253,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     for i in 0..14 {
         commands.spawn((
             Label(i),
+            BorderColor::all(Color::NONE),
             Text::new(""),
             TextColor(Color::WHITE),
             TextFont::default(),
@@ -229,12 +287,12 @@ impl Layout {
         }
     }
     /// Convert a logical pointer position to a validated grid coordinate.
-    fn tile(&self, p: Vec2) -> Option<Tile> {
+    fn local(&self, p: Vec2) -> Option<Vec2> {
         let local = (p - Vec2::new(self.left, self.top)) / self.size;
         if local.min_element() < 0. || local.max_element() >= 1. {
             return None;
         }
-        Some(Tile((local.x * 24.) as u8, (local.y * 24.) as u8))
+        Some(local)
     }
     /// Return the exact hit rectangle for a brush.
     fn palette(&self, i: usize) -> Rect {
@@ -263,11 +321,15 @@ fn edit(
                 && cursor.is_some_and(|p| layout.palette(i).contains(p))
         {
             doc.brush = i;
+            doc.sample = None;
         }
     }
     if keys.just_pressed(KeyCode::KeyZ)
         && let Some(old) = doc.history.pop()
     {
+        if Document::fit(&doc.map) != Document::fit(&old) {
+            doc.view = Document::fit(&old);
+        }
         doc.map = old;
         doc.status = "Undone".into();
     }
@@ -280,13 +342,14 @@ fn edit(
         match fs::read(&doc.path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| {
-                Map::parse(&bytes)
+                MapFile::parse(&bytes)
                     .map(|map| (map, bytes))
                     .map_err(|e| e.to_string())
             }) {
             Ok((map, bytes)) => {
                 let old = std::mem::replace(&mut doc.map, map);
-                doc.history.push(old);
+                doc.view = Document::fit(&doc.map);
+                doc.remember(old);
                 doc.saved = Some(bytes);
                 doc.status = "Reloaded".into();
             }
@@ -298,17 +361,25 @@ fn edit(
             .play(keys.just_pressed(KeyCode::F6))
             .map_or_else(|e| e.to_string(), |_| "Playtest opened".into());
     }
+    let local = cursor.and_then(|p| layout.local(p));
+    if let MapFile::Layout(m) = &doc.map {
+        let dim = m.dimensions();
+        doc.view.navigate(&keys, dim, local);
+    }
+    let tile = local.and_then(|p| doc.tile(p));
+    if mouse.just_pressed(MouseButton::Middle)
+        && let Some(t) = tile
+        && let MapFile::Layout(m) = &doc.map
+    {
+        let surface = m.surface(t).expect("in bounds");
+        doc.sample = Some(surface);
+        doc.status = format!("Sampled {surface:?}");
+    }
     if mouse.pressed(MouseButton::Left) || mouse.pressed(MouseButton::Right) {
-        let tile = cursor.and_then(|p| layout.tile(p));
         if let Some(t) = tile
             && *last != tile
         {
-            let brush = if mouse.pressed(MouseButton::Right) {
-                Brush::Paint(Terrain::Sand)
-            } else {
-                BRUSHES[doc.brush].0
-            };
-            doc.apply(t, brush);
+            doc.apply(t, mouse.pressed(MouseButton::Right));
         }
         *last = tile;
     } else {
@@ -318,6 +389,9 @@ fn edit(
 
 /// Render a readable grid independently of fog or player visibility.
 fn raster(map: &Map, hover: Option<Tile>, image: &mut Image) {
+    if image.width() != 480 {
+        *image = crate::field::image(480);
+    }
     let pixels = image.data.as_mut().unwrap().as_chunks_mut::<4>().0;
     for y in 0..SIDE {
         for x in 0..SIDE {
@@ -370,13 +444,79 @@ fn raster(map: &Map, hover: Option<Tile>, image: &mut Image) {
     }
 }
 
+/// Place a row inside the common sidebar. Map versions use distinct tools.
+fn label(doc: &Document, i: usize, hover: Option<Tile>) -> (f32, f32, f32, String) {
+    let file = || doc.path.file_name().unwrap_or_default().to_string_lossy();
+    let position = || hover.map_or("-- --".into(), |Tile(x, y)| format!("{x} {y}"));
+    let layout = match &doc.map {
+        MapFile::Layout(m) => Some(m),
+        MapFile::Battle(_) => None,
+    };
+    match i {
+        0 => {
+            let [w, h] = layout.map_or([SIDE; 2], |m| m.dimensions());
+            (
+                0.,
+                30.,
+                14.,
+                format!("CCO    /    TERRAIN LAB      {w} x {h}"),
+            )
+        }
+        1 => (
+            30.,
+            54.,
+            25.,
+            if layout.is_some() {
+                "Terrain layout"
+            } else {
+                "Map editor"
+            }
+            .into(),
+        ),
+        2..=10 => {
+            let n = i - 2;
+            let name = if layout.is_some() {
+                format!("{:?}", landscape::BRUSHES[n])
+            } else {
+                BRUSHES[n].1.into()
+            };
+            (
+                91. + n as f32 * 36.,
+                32.,
+                15.,
+                format!("  {}   {name}", n + 1),
+            )
+        }
+        11 => {
+            let text = if layout.is_some() {
+                "F2  Save    F3  Reload    Z  Undo\nPage Up / Down  Zoom    Arrows  Pan\nHome  Fit    P  Ground access\nMiddle  Sample    Right  Clear"
+            } else {
+                "F2   Save        F3   Reload\nF5   Navigation  F6   Skirmish\nZ    Undo        RMB  Sand\nDrag to paint. Use 9 before moving HQ."
+            };
+            (420., 100., 14., text.into())
+        }
+        12 => match layout {
+            Some(m) => (518., 49., 14., landscape::details(m, doc.view, hover)),
+            None => (530., 32., 14., format!("{}   {}", position(), file())),
+        },
+        _ => {
+            let status = if layout.is_some() {
+                format!("{}   {}\n{}", position(), file(), doc.status)
+            } else {
+                doc.status.clone()
+            };
+            (568., 55., 14., status)
+        }
+    }
+}
+
 /// Update palette and document information in the same coordinate system as picking.
 #[allow(clippy::type_complexity)]
 fn draw(
     doc: Res<Document>,
     window: Single<&Window>,
     canvas: Res<Canvas>,
-    mut last: Local<Option<(Map, Option<Tile>)>>,
+    mut last: Local<Option<(MapFile, View, Option<Tile>)>>,
     mut images: ResMut<Assets<Image>>,
     mut board: Single<&mut Node, (With<ImageNode>, Without<Label>)>,
     mut labels: Query<(
@@ -386,6 +526,7 @@ fn draw(
         &mut TextColor,
         &mut TextFont,
         &mut BackgroundColor,
+        &mut BorderColor,
     )>,
 ) {
     let l = Layout::new(&window);
@@ -393,24 +534,31 @@ fn draw(
     board.top = px(l.top);
     board.width = px(l.size);
     board.height = px(l.size);
-    let hover = window.cursor_position().and_then(|p| l.tile(p));
+    let hover = window
+        .cursor_position()
+        .and_then(|p| l.local(p))
+        .and_then(|p| doc.tile(p));
     if last
         .as_ref()
-        .is_none_or(|(map, t)| map != &doc.map || *t != hover)
+        .is_none_or(|(map, view, t)| *view != doc.view || *t != hover || map != &doc.map)
     {
-        raster(&doc.map, hover, &mut images.get_mut(&canvas.0).unwrap());
-        *last = Some((doc.map.clone(), hover));
+        let mut img = images.get_mut(&canvas.0).unwrap();
+        match &doc.map {
+            MapFile::Battle(map) => raster(map, hover, &mut img),
+            MapFile::Layout(map) => landscape::raster(map, doc.view, hover, &mut img),
+        }
+        *last = Some((doc.map.clone(), doc.view, hover));
     }
-    for (Label(i), mut node, mut text, mut color, mut font, mut bg) in &mut labels {
-        let (y,h,size,title)=match *i{
-            0=>(0.,30.,14.,"CCO    /    TERRAIN LAB      24 x 24".to_string()),
-            1=>(30.,54.,28.,"Map editor".to_owned()),
-            2..=10=>{let n=i-2; (91.+n as f32*36.,32.,15.,format!("  {}   {}",n+1,BRUSHES[n].1))},
-            11=>(432.,94.,14.,"F2   Save        F3   Reload\nF5   Navigation  F6   Skirmish\nZ    Undo        RMB  Sand\nDrag to paint. Use 9 before moving HQ.".to_owned()),
-            12=>(530.,32.,14.,format!("{}   {}",hover.map_or("-- --".into(),|Tile(x,y)|format!("{x:02} {y:02}")),doc.path.file_name().unwrap_or_default().to_string_lossy())),
-            _=>(564.,60.,14.,doc.status.clone()),
-        };
-        let selected = *i == doc.brush + 2;
+    for (Label(i), mut node, mut text, mut color, mut font, mut bg, mut border) in &mut labels {
+        let (y, h, size, title) = label(&doc, *i, hover);
+        let selected = doc.sample.is_none() && *i == doc.brush + 2;
+        if (2..=10).contains(i) && matches!(doc.map, MapFile::Layout(_)) {
+            let [r, g, b] = landscape::color(landscape::BRUSHES[*i - 2], false);
+            node.border.left = px(12. * l.scale);
+            *border = BorderColor::all(Color::srgb_u8(r, g, b));
+        } else {
+            node.border.left = px(0.);
+        }
         node.left = px(l.palette(0).min.x);
         node.top = px(l.top + y * l.scale);
         node.width = px(328. * l.scale);
@@ -447,11 +595,24 @@ fn smoke(
     }
     *frame += 1;
     if *frame == 3 && doc.saved.is_none() {
-        doc.apply(Tile(7, 3), Brush::Paint(Terrain::Water));
+        doc.brush = 2;
+        doc.apply(Tile(7, 3), false);
         doc.save().expect("new smoke map");
         let reloaded = Document::open(doc.path.clone()).unwrap();
         assert_eq!(doc.map, reloaded.map);
         doc.status = "Save and reload verified".into();
+    }
+    if *frame == 3 && matches!(doc.map, MapFile::Layout(_)) {
+        // Check the editor's writer on a private copy and never save the source.
+        let path = PathBuf::from(format!("target/editor-copy-{}.json", std::process::id()));
+        let mut copy = Document::open(path.clone()).unwrap();
+        assert!(copy.saved.is_none());
+        copy.map = doc.map.clone();
+        copy.save().unwrap();
+        let reloaded = Document::open(path.clone()).unwrap();
+        assert_eq!(doc.map, reloaded.map);
+        fs::remove_file(path).unwrap();
+        doc.status = "Layout save and reload verified".into();
     }
     if *frame == 60 {
         commands
@@ -467,6 +628,58 @@ fn smoke(
 mod tests {
     use super::*;
     #[test]
+    fn layout_edit_preserves_landmarks_and_palette_changes_only_pixels() {
+        use cco_core::landscape::{Kind, Landmark, Landscape};
+        let path = std::env::temp_dir().join(format!(
+            "cco-layout-edit-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mut doc = Document::open(path.clone()).unwrap();
+        let site = Landmark {
+            kind: Kind::Oil,
+            at: [20, 40],
+        };
+        let map = Landscape::new(38, 210, vec![vec![Surface::Open; 38]; 210], vec![site]).unwrap();
+        doc.map = MapFile::Layout(map);
+        doc.view = Document::fit(&doc.map);
+        assert!(doc.tile(Vec2::new(0.1, 0.5)).is_none());
+        assert_eq!(doc.tile(Vec2::splat(0.5)), Some(Tile(19, 105)));
+        doc.sample = Some(Surface::CliffEast);
+        doc.apply(Tile(37, 209), false);
+        doc.save().unwrap();
+        let mut loaded = Document::open(path.clone()).unwrap();
+        assert_eq!(doc.map, loaded.map);
+        assert!(loaded.play(false).is_err());
+        assert!(loaded.play(true).is_err());
+        let MapFile::Layout(m) = &loaded.map else {
+            panic!()
+        };
+        assert_eq!(m.landmarks(), &[site]);
+        assert_eq!(m.surface(Tile(37, 209)), Some(Surface::CliffEast));
+        let before = m.document();
+        let mut img = crate::field::image(480);
+        landscape::raster(m, doc.view, None, &mut img);
+        let terrain = img.data.clone();
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::KeyP);
+        doc.view.navigate(&keys, m.dimensions(), None);
+        landscape::raster(m, doc.view, None, &mut img);
+        assert_ne!(img.data, terrain);
+        assert_eq!(before, m.document());
+        assert_eq!(m.regions(1), [38 * 210 - 1]);
+        keys.reset_all();
+        keys.press(KeyCode::PageUp);
+        doc.view
+            .navigate(&keys, m.dimensions(), Some(Vec2::splat(0.5)));
+        assert_eq!(doc.tile(Vec2::splat(0.5)), Some(Tile(19, 105)));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn editor_file_roundtrip_and_external_change_detection() {
         let path = std::env::temp_dir().join(format!(
             "cco-edit-test-{}-{}.json",
@@ -477,14 +690,18 @@ mod tests {
                 .as_nanos()
         ));
         let mut doc = Document::open(path.clone()).unwrap();
-        doc.apply(Tile(7, 3), Brush::Paint(Terrain::Water));
+        doc.brush = 2;
+        doc.apply(Tile(7, 3), false);
         doc.save().unwrap();
         let other = Document::open(path.clone()).unwrap();
         assert_eq!(doc.map, other.map);
+        let MapFile::Battle(map) = other.map else {
+            panic!()
+        };
         let mut game =
-            cco_core::Replay::duel(other.map, 9, [cco_core::Difficulty::Normal; 2]).unwrap();
+            cco_core::Replay::duel(map.clone(), 9, [cco_core::Difficulty::Normal; 2]).unwrap();
         game.step().unwrap();
-        assert_eq!(game.world().map(), Some(&doc.map));
+        assert_eq!(game.world().map(), Some(&map));
         fs::write(&path, b"changed outside the editor").unwrap();
         assert!(doc.save().is_err());
         assert_eq!(fs::read(&path).unwrap(), b"changed outside the editor");

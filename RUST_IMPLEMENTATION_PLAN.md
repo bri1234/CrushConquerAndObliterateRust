@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M9 adds [seeded skirmishes](docs/arenas.md) for local, headless and two-player matches. M8 includes Series 9, Survivors, Mutants and the synthetic Relay test faction. Survivors and Mutants temporarily use independent copies of Series 9 models and share its rules. See the [faction guide](docs/factions.md). Independent clean Windows acceptance for M7 remains open. See [release evidence](docs/verification.md) and [performance](docs/performance.md).
+**Status** — The [offline map import](docs/map-import.md) milestone is complete for terrain layouts. M9 adds [seeded skirmishes](docs/arenas.md) for local, headless and two-player matches. M8 includes Series 9, Survivors, Mutants and the synthetic Relay test faction. Survivors and Mutants temporarily use independent copies of Series 9 models and share its rules. See the [faction guide](docs/factions.md). Independent clean Windows acceptance for M7 remains open. See [release evidence](docs/verification.md) and [performance](docs/performance.md).
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -225,9 +225,9 @@ tick. Previous fixtures retain their outcomes.
 restored during a delivery. The generated grid remains 24 by 24 with
 dedicated building sites and nine mirrored starting layouts.
 
-### Planned milestone — Import KKND2 single-player and multiplayer map layouts
+### Map import — Import KKND2 single-player and multiplayer map layouts
 
-Schedule this work before creating the final terrain artwork. The import
+This milestone precedes the final terrain artwork. The import
 covers the physical layout of each map. Campaign objectives, scripted
 events, unit rosters and mission logic remain outside its scope.
 
@@ -254,6 +254,13 @@ routes against the source layouts. Verify that converted maps open, save
 and reload in the editor with the source files removed. Confirm that
 switching terrain artwork leaves the map data and traversal results unchanged.
 Use synthetic fixtures for automated converter tests.
+
+**Verification** — The [inventory](docs/import-inventory.md) accounts for all
+51 single-player and 15 multiplayer maps. The C# comparison matched 809,596
+terrain cells, their movement masks, 120 starts and 683 oil deposits. The
+editor round-tripped rectangular and square layouts and switched terrain
+palettes without affecting connectivity. Version 2 contains terrain and
+landmarks only. Adding playable scenarios on these grids is separate work.
 
 ## Engineering and documentation standards
 

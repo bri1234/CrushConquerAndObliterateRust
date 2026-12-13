@@ -100,3 +100,12 @@ $null = Complete-CcoCheck (Start-CcoCheck 'arena' '--factions survivors mutants 
 $reference = (Get-FileHash -LiteralPath (Join-Path $root 'fixtures/arena42.json')).Hash
 if ((Get-FileHash -LiteralPath (Join-Path $work 'target/arena/match.json')).Hash -ne $reference) {throw 'Generated duel mismatch'}
 Write-Output 'Verified generated map export and the Survivors versus Mutants recording for seed 42.'
+
+# Exercise the editor and terrain connectivity with no converter or source archive.
+$layout = '{"version":2,"width":3,"height":2,"rows":[["road","shallow_water","road"],["open","cliff_east","open"]],"landmarks":[{"kind":"oil","at":[640,384]}]}'
+Set-Content -LiteralPath (Join-Path $work 'target/terrain.json') -Value $layout -Encoding ascii
+$stats = Complete-CcoCheck (Start-CcoCheck 'terrain' '--map target/terrain.json' '1' 'cco_headless.exe')
+if ($stats -notmatch '3 x 2  starts=0  oil=1  ground_regions=1  traversable_cells=5') {throw 'Unexpected terrain connectivity'}
+$null = Complete-CcoCheck (Start-CcoCheck 'editor' '--editor target/terrain.json' '1')
+if ((Get-Item -LiteralPath (Join-Path $work 'target/editor.png')).Length -lt 1024) {throw 'Missing editor capture'}
+Write-Output 'Verified standalone version 2 terrain, editor save and reload.'

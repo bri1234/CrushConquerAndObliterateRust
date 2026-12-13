@@ -2200,6 +2200,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cco_import"
+version = "0.1.0"
+dependencies = [
+ "cco_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cco_network"
 version = "0.1.0"
 dependencies = [

@@ -26,6 +26,10 @@ Pan with **WASD**, zoom with the wheel and change projection with **I**.
 `target/last-match.json`. **F12** captures a frame. Both shortcuts replace
 previous output. Network games keep separate host and guest files.
 
+The editor can open a converted version 2 terrain layout with
+`.\cco_game.exe --editor PATH`. Press P to see ground access. The optional
+converter and the local maps stay outside the package. See docs/map-import.md.
+
 Run these examples from a PowerShell prompt in the extracted folder.
 
 ~~~powershell

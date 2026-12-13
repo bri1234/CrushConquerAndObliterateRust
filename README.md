@@ -57,6 +57,18 @@ cargo run --locked -- --join 127.0.0.1:47690
 See [multiplayer and replay verification](docs/multiplayer.md) for trusted LAN
 play, custom maps, automatic recordings and the latency check.
 
+## Import terrain layouts
+
+Use the [offline map importer](docs/map-import.md) to convert local LPS and
+LPM files into rectangular terrain documents. The editor shows terrain,
+movement access, oil and explicit start locations using temporary colors.
+These layouts are independent of playable version 1 skirmishes.
+
+~~~powershell
+cargo run --release --locked -p cco_import -- "../KKND Krossfire/LEVELS" local-maps
+cargo run --release --locked -- --editor local-maps/multiplayer/mlti_01.json
+~~~
+
 ## AI and map editor
 
 Press B in setup to cycle through Script, Neon, Argon, Helium and Xenon.
