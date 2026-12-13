@@ -1,4 +1,5 @@
 //! Run, checkpoint and resume deterministic command streams without a display.
+mod benchmark;
 mod lab;
 use cco_core::Replay;
 use std::{

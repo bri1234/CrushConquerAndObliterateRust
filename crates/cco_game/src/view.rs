@@ -39,6 +39,15 @@ pub fn setup(
             illuminance: 18000.,
             ..default()
         },
+        // At a fixed 40-tile eye distance the whole visible plane fits one
+        // shadow cascade, even at 2x zoom and 30 degrees of elevation.
+        bevy::light::CascadeShadowConfigBuilder {
+            num_cascades: 1,
+            minimum_distance: 12.,
+            maximum_distance: 64.,
+            ..default()
+        }
+        .build(),
         Transform::from_xyz(-4., 9., 5.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((

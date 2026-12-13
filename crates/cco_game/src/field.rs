@@ -115,7 +115,7 @@ fn palette(w: &World, t: Tile, me: u8) -> [u8; 3] {
 }
 
 /// Draw texture details in tile-local coordinates.
-fn paint(w: &World, img: &mut Image, me: u8) {
+pub(crate) fn paint(w: &World, img: &mut Image, me: u8) {
     let pixels = img.data.as_mut().unwrap().as_chunks_mut::<4>().0;
     for y in 0..SIDE {
         for x in 0..SIDE {

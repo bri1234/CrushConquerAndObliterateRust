@@ -1,4 +1,5 @@
 //! Interactive Series 9 battlefield and deterministic recording playback.
+mod benchmark;
 mod command;
 mod controls;
 mod editor;
@@ -16,6 +17,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut opponent = command::Opponent::default();
     let mut network = None;
     let (replay, playback) = match args.next() {
+        Some(flag) if flag == "--benchmark" => {
+            let case = args.next().ok_or("expected benchmark case")?;
+            if args.next().is_some() {
+                return Err("unexpected arguments".into());
+            }
+            return benchmark::run(case.to_str().ok_or("invalid benchmark")?);
+        }
         Some(flag) if flag == "--host" || flag == "--join" => {
             let role = if flag == "--host" {
                 cco_network::Role::Host
@@ -424,7 +432,7 @@ fn configure(
             playing = true;
         }
     }
-    info!("Model ready: {painted} painted surfaces, animation active: {playing}");
+    debug!("Model ready: {painted} painted surfaces, animation active: {playing}");
 }
 
 #[cfg(test)]
