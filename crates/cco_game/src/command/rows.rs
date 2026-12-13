@@ -31,7 +31,7 @@ pub(super) fn rows(game: &Match, controls: &Controls) -> Vec<Item> {
         Phase::Paused => vec![
             Item::label("PAUSED", 27., 66., CYAN),
             Item::label(
-                "Left drag selects. Right click orders movement.\nQ sends all units to the enemy headquarters.\nF9 saves a replay of completed ticks.",
+                "Left drag selects. Right click orders movement.\nShift+right click adds a stop. H halts the group.\nF9 saves a replay of completed ticks.",
                 14.,
                 80.,
                 MUTED,
@@ -335,7 +335,9 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
         MUTED,
     ));
     list.push(Item::label(
-        if game.feedback.is_empty() {
+        if !controls.selected.is_empty() && game.feedback.is_empty() {
+            "Shift+RMB route / H halt".to_string()
+        } else if game.feedback.is_empty() {
             "Select a friendly unit".to_string()
         } else {
             game.feedback.clone()

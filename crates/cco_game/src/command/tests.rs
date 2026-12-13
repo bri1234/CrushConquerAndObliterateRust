@@ -319,3 +319,30 @@ fn formation_shortcut_works_over_panel_and_ignores_pause() {
         Formation::Compact
     );
 }
+
+#[test]
+fn append_and_halt_use_the_active_selection() {
+    use cco_core::Tile;
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    app.world_mut().resource_mut::<Controls>().selected.push(1);
+    app.world_mut()
+        .resource_scope(|world, mut game: Mut<Match>| {
+            let controls = world.resource::<Controls>();
+            crate::controls::order_move(&mut game, controls, Tile(10, 11), false);
+            crate::controls::order_move(&mut game, controls, Tile(10, 13), true);
+        });
+    app.world_mut().run_schedule(FixedUpdate);
+    let stops = |app: &App| {
+        app.world()
+            .resource::<Match>()
+            .replay
+            .world()
+            .waypoints(0, 1)
+            .count()
+    };
+    assert_eq!(stops(&app), 2);
+    press(&mut app, KeyCode::KeyH);
+    app.world_mut().run_schedule(FixedUpdate);
+    assert_eq!(stops(&app), 0);
+}

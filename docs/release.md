@@ -21,7 +21,7 @@ For Series 9 build a converter with **1**, a factory with **2**, then scouts or 
 with **3** or **4**. Toggle manual placement of sites 1 and 2 with **P**.
 Use **Tab** to see advanced orders. Place a turbine or depot with **5** or
 **6** and a left click. Train a Reaper or SysTech with **7** or **8**.
-During a match **F** cycles compact, line and column formations. Drag to select and right-click to move. **Q** sends
+During a match **F** cycles compact, line and column formations. Drag to select and right-click to move. **Shift + right click** appends a waypoint. **H** halts a selection. **Q** sends
 combat units to the opposing headquarters. **X** cancels the last purchase.
 Pan with **WASD**, zoom with the wheel and change projection with **I**.
 **Space** pauses offline games. **M** toggles audio in setup or pause.

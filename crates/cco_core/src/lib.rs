@@ -14,7 +14,7 @@ pub use world::skirmish::{Action, Difficulty, Job, Outcome, Product, Side, Skirm
 
 pub use replay::{Error, REPLAY_VERSION, RULESET_VERSION, Replay, SNAPSHOT_VERSION};
 use serde::{Deserialize, Serialize};
-pub use world::{Event, World};
+pub use world::{Event, MAX_WAYPOINTS, World};
 
 /// One tile in signed 32.32 units.
 const ONE: i64 = 1 << 32;
@@ -89,6 +89,8 @@ struct Command {
 enum Order {
     Move { unit: u32, to: Tile },
     March { unit: u32, to: Tile },
+    Waypoint { unit: u32, to: Tile },
+    Stop { unit: u32 },
     Build { at: Tile },
     Load,
     Deliver,

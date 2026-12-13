@@ -70,8 +70,7 @@ impl World {
             }
             Action::Assault => {
                 for u in self.units.iter_mut().filter(|u| u8::from(u.owner) == p) {
-                    u.retries = None;
-                    u.goal = Some(battle.layout.home(1 - p));
+                    u.redirect(Some(battle.layout.home(1 - p)), false);
                 }
             }
         }
@@ -143,6 +142,7 @@ impl BattleTick<'_> {
                     position: at.into(),
                     goal: None,
                     retries: None,
+                    pending: Default::default(),
                     health: Health(health),
                 });
                 at

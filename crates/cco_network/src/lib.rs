@@ -17,7 +17,7 @@ use std::{
 };
 use wire::Wire;
 
-const PROTOCOL: u16 = 2;
+const PROTOCOL: u16 = 3;
 /// Shared fixed rate for the network contract and the graphical client.
 pub const TICK_HZ: u8 = 5;
 /// Bound total stored orders to keep a complete recording below the CLI's read limit.
@@ -357,6 +357,8 @@ impl Session {
             for intent in frame.orders {
                 match intent {
                     Intent::Action(a) => game.issue(seat as u8, a),
+                    Intent::Waypoint { unit, to } => game.waypoint(seat as u8, &[(unit, to)]),
+                    Intent::Stop { unit } => game.stop(seat as u8, &[unit]),
                     Intent::March { unit, to } => game.march(seat as u8, &[(unit, to)]),
                     Intent::Move { unit, to } => game.direct(seat as u8, &[unit], to),
                 }

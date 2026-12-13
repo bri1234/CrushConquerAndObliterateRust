@@ -3,10 +3,12 @@ mod compatibility;
 pub(crate) mod domain;
 pub(crate) mod formation;
 pub(crate) mod navigation;
+mod orders;
 pub(crate) mod placement;
 pub(crate) mod skirmish;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
 use domain::{Health, PlayerId, Tick, UnitId, UnitKind};
+pub use orders::MAX_WAYPOINTS;
 use serde::{Deserialize, Serialize};
 use skirmish::{Outcome, Product, Skirmish};
 
@@ -23,6 +25,9 @@ struct Unit {
     /// Remaining blocked steps for a formation order. Legacy moves stop immediately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     retries: Option<u8>,
+    /// Pending legs only. The current waypoint remains in goal.
+    #[serde(default, skip_serializing_if = "std::collections::VecDeque::is_empty")]
+    pending: std::collections::VecDeque<Tile>,
     health: Health,
 }
 
@@ -99,6 +104,7 @@ impl World {
                 position: at.into(),
                 goal: None,
                 retries: None,
+                pending: Default::default(),
                 health: Health(10),
             })
         };
@@ -204,6 +210,19 @@ impl World {
             Order::Action(action) if self.battle.is_some() => {
                 return self.action(player, action, events);
             }
+            Order::Stop { unit } if self.field.is_some() => {
+                let Some(actor) = self.owned_unit(player, unit) else {
+                    return false;
+                };
+                actor.redirect(None, false);
+            }
+            Order::Waypoint { unit, to }
+                if self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE =>
+            {
+                return self
+                    .owned_unit(player, unit)
+                    .is_some_and(|actor| actor.append(to));
+            }
             Order::Move { unit, to } | Order::March { unit, to }
                 if (self.field.is_some() && to.0 < crate::SIDE && to.1 < crate::SIDE)
                     || to.valid()
@@ -212,19 +231,14 @@ impl World {
                             Scenario::Movement | Scenario::Visibility | Scenario::Collection
                         ) =>
             {
-                let Some(actor) = self
-                    .units
-                    .iter_mut()
-                    .find(|u| u.id == UnitId(unit) && u8::from(u.owner) == player)
-                else {
-                    return false;
-                };
                 let march = matches!(command.order, Order::March { .. });
                 if march && self.field.is_none() {
                     return false;
                 }
-                actor.retries = march.then_some(12);
-                actor.goal = Some(to);
+                let Some(actor) = self.owned_unit(player, unit) else {
+                    return false;
+                };
+                actor.redirect(Some(to), march);
             }
             Order::Build { at }
                 if player == 0
@@ -305,6 +319,8 @@ impl World {
                     && (1..=10).contains(&u.health.0)
                     && tile.valid()
                     && Position::from(tile) == u.position
+                    && u.pending.is_empty()
+                    && u.retries.is_none()
                     && u.goal.is_none_or(Tile::valid)
             })
             && self.buildings.len() <= 2

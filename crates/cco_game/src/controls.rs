@@ -17,7 +17,6 @@ pub struct Controls {
     pub manual: bool,
     pub advanced: bool,
     pub placing: Option<cco_core::Product>,
-    destinations: Vec<Tile>,
 }
 
 impl Controls {
@@ -75,6 +74,23 @@ pub fn formation_shortcut(
 ) {
     if game.phase != crate::Phase::Running || game.playback {
         return;
+    }
+    if keys.just_pressed(KeyCode::KeyH) && !state.selected.is_empty() {
+        let me = game.player();
+        if let Some(link) = &mut game.network {
+            let orders: Vec<_> = state
+                .selected
+                .iter()
+                .map(|&unit| cco_network::Intent::Stop { unit })
+                .collect();
+            if !link.session.queue(&orders) {
+                game.feedback = "Order batch full".into();
+                return;
+            }
+        } else {
+            game.replay.stop(me, &state.selected);
+        }
+        game.feedback = "Halt ordered".into();
     }
     if keys.just_pressed(KeyCode::KeyF) {
         state.formation = match state.formation {
@@ -134,7 +150,6 @@ pub fn input(
         state.selected.clear();
         state.placing = None;
         state.drag = None;
-        state.destinations.clear();
     }
     if keys.just_pressed(KeyCode::F9)
         && let Some(data) = game.replay.completed_recording()
@@ -155,6 +170,9 @@ pub fn input(
         }
     }
     marquee.display = Display::None;
+    if game.phase == crate::Phase::Running {
+        show_routes(&game, &state.selected, &mut gizmos);
+    }
     let Some(cursor) = window.cursor_position() else {
         state.drag = None;
         return;
@@ -236,40 +254,69 @@ pub fn input(
         && !state.selected.is_empty()
         && let Some(t) = radar.or(ground)
     {
-        let slots = game
-            .replay
-            .world()
-            .formation(me, &state.selected, t, state.formation);
-        if slots.is_empty() {
+        let append = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
+        order_move(&mut game, &state, t, append);
+    }
+}
+
+/// Resolve the group once. Every peer receives the same concrete destinations.
+pub(super) fn order_move(game: &mut Match, state: &Controls, t: Tile, append: bool) {
+    let me = game.player();
+    let slots = game
+        .replay
+        .world()
+        .formation(me, &state.selected, t, state.formation);
+    if slots.is_empty() {
+        return;
+    }
+    if let Some(link) = &mut game.network {
+        let orders: Vec<_> = slots
+            .iter()
+            .map(|&(unit, to)| {
+                if append {
+                    cco_network::Intent::Waypoint { unit, to }
+                } else {
+                    cco_network::Intent::March { unit, to }
+                }
+            })
+            .collect();
+        if !link.session.queue(&orders) {
+            game.feedback = "Order batch full".into();
             return;
         }
-        if let Some(link) = &mut game.network {
-            let orders: Vec<_> = slots
-                .iter()
-                .map(|&(unit, to)| cco_network::Intent::March { unit, to })
-                .collect();
-            if !link.session.queue(&orders) {
-                game.feedback = "Order batch full".into();
-                return;
-            }
-        } else {
-            game.replay.march(me, &slots);
+    } else if append {
+        game.replay.waypoint(me, &slots);
+    } else {
+        game.replay.march(me, &slots);
+    }
+    let label = if append { "Waypoint" } else { "Moving to" };
+    game.feedback = format!("{label} {}, {}", t.0, t.1);
+}
+
+/// Draw the confirmed path as straight segments between stops. Highlight
+/// the first leg in yellow and later destinations in cyan.
+fn show_routes(game: &Match, selected: &[u32], gizmos: &mut Gizmos) {
+    let world = game.replay.world();
+    for &id in selected {
+        let Some((x, y)) = world.tile(id) else {
+            continue;
+        };
+        let mut start = field::position(Tile(x, y)) + Vec3::Y * 0.04;
+        for (i, t) in world.waypoints(game.player(), id).enumerate() {
+            let end = field::position(t) + Vec3::Y * 0.04;
+            let color = if i == 0 {
+                Color::srgb(1., 0.9, 0.28)
+            } else {
+                Color::srgb(0.25, 0.85, 1.)
+            };
+            gizmos.line(start, end, color);
+            gizmos.circle(
+                Isometry3d::new(end, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+                0.32,
+                color,
+            );
+            start = end;
         }
-        game.feedback = format!("Moving to {}, {}", t.0, t.1);
-        state.destinations = slots.into_iter().map(|(_, to)| to).collect();
-    }
-    if state.selected.is_empty() {
-        state.destinations.clear();
-    }
-    for &t in &state.destinations {
-        gizmos.circle(
-            Isometry3d::new(
-                field::position(t) + Vec3::Y * 0.03,
-                Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
-            ),
-            0.39,
-            Color::srgb(1., 0.9, 0.28),
-        );
     }
 }
 

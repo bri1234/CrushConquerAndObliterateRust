@@ -113,6 +113,8 @@ river with Q and protect your headquarters against the red waves.
 | Input | Action |
 | --- | --- |
 | R / T | Generate a random skirmish / restore The Basin in setup |
+| Shift + right click | Append a formation waypoint on the terrain or minimap |
+| H during play | Halt the selection and clear its route |
 | F during play | Cycle compact, line and column for the next move |
 | F / G | Cycle blue / red faction in setup |
 | P during play | Toggle automatic or manual placement. Left-click to confirm a green site. |

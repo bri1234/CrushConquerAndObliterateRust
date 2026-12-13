@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M13 through M15 are implemented. See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M16 adds queued routes. M17 covers air transport. See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -338,6 +338,26 @@ checks and verify the portable game, network and historical recordings.
 cover single orders, squads, detours and dense groups. The 1,000-unit case
 uses two sequential 500-unit maps. Tests pin the M14 planner output for
 64 generated maps and exercise isolated regions and blocked targets.
+
+### M16 — Queue movement orders
+
+- Resolve formations for successive waypoints, show confirmed routes and
+  support replacing or stopping the selection. Preserve the active leg.
+- Record and synchronize every order and validate checkpoint bounds.
+
+**Verification** — [Queued routes](docs/navigation.md#queued-routes) follow
+the C# 32-stop limit. [Crossing fixture](fixtures/waypoints.json) and tests
+cover exact arrivals, halt, overflow, blocked stops and the guest seat.
+
+### M17 — Add air transport
+
+- Use the supplied Series 9 transport glider and independent placeholder
+  copies. Support loading, flight over obstacles, landing and unloading.
+- Respect passenger capacity, ownership, removal from ground play, loss
+  of the carrier, recorded orders and checkpoint restoration.
+
+**Exit criteria** — Demonstrate transport in the portable game, confirm
+the remote seat and verify older recordings against the previous rules.
 
 ## Engineering and documentation standards
 

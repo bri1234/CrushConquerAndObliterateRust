@@ -371,3 +371,27 @@ fn remote_sites_and_tanker_positions_match() {
     assert_eq!(p.blue.completed_recording(), p.red.completed_recording());
     assert_eq!(p.blue.state_hash(), p.red.state_hash());
 }
+
+#[test]
+fn guest_queues_and_cancels_confirmed_waypoints() {
+    let mut p = Pair::running();
+    // The ready handshake may already have sealed the tick-zero batch.
+    p.advance();
+    assert!(p.guest.queue(&[
+        Intent::Waypoint {
+            unit: 2,
+            to: Tile(13, 12)
+        },
+        Intent::Waypoint {
+            unit: 2,
+            to: Tile(13, 10)
+        }
+    ]));
+    p.advance();
+    assert_eq!(p.blue.world().waypoints(1, 2).count(), 2);
+    assert!(p.guest.queue(&[Intent::Stop { unit: 2 }]));
+    p.advance();
+    assert_eq!(p.blue.world().waypoints(1, 2).count(), 0);
+    assert_eq!(p.red.state_hash(), p.blue.state_hash());
+    assert_eq!(p.red.completed_recording(), p.blue.completed_recording());
+}

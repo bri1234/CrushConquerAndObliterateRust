@@ -30,6 +30,8 @@ pub enum Intent {
     Action(Action),
     Move { unit: u32, to: Tile },
     March { unit: u32, to: Tile },
+    Waypoint { unit: u32, to: Tile },
+    Stop { unit: u32 },
 }
 
 /// Hash at the boundary before applying this batch. The final batch is empty.
@@ -79,8 +81,9 @@ pub(super) fn valid(orders: &[Intent]) -> bool {
         && orders.iter().all(|i| match i {
             Intent::Action(Action::Place(_, t)) => t.0 < SIDE && t.1 < SIDE,
             Intent::Action(_) => true,
-            Intent::Move { unit, to } | Intent::March { unit, to } => {
-                *unit != 0 && to.0 < SIDE && to.1 < SIDE
-            }
+            Intent::Stop { unit } => *unit != 0,
+            Intent::Move { unit, to }
+            | Intent::March { unit, to }
+            | Intent::Waypoint { unit, to } => *unit != 0 && to.0 < SIDE && to.1 < SIDE,
         })
 }

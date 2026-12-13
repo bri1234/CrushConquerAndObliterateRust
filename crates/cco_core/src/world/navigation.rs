@@ -130,8 +130,7 @@ impl Field {
                 continue;
             }
             if next == goal || next == start {
-                u.retries = None;
-                u.goal = None;
+                u.next_leg();
             }
         }
         self.update(units);
@@ -152,6 +151,7 @@ impl World {
                 position: s.at.into(),
                 goal: None,
                 retries: None,
+                pending: Default::default(),
                 health: Health(10),
             })
             .collect();
@@ -179,11 +179,10 @@ impl World {
             let at = u.position.tile();
             if u.owner != s.owner
                 || u.id != s.id
-                || u.retries.is_some_and(|n| n > 12 || u.goal.is_none())
+                || !u.valid_route()
                 || u.health != Health(10)
                 || !field.map.passable(at)
                 || u.position != at.into()
-                || u.goal.is_some_and(|g| g.0 >= SIDE || g.1 >= SIDE)
                 || std::mem::replace(&mut occupied[at.index()], true)
             {
                 return false;

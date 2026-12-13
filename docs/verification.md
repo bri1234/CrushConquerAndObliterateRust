@@ -115,5 +115,5 @@ The game resolved its six GLBs beside the executable.
 | Construction, harvesting, combat and scripted AI | The Basin supports a complete mirror match. Manual placement, turbine bonuses and repairs are available. Bots use the original sites and products. |
 | Lockstep, recording and review | [Network guide](multiplayer.md) covers two trusted peers. The headless inspector and checkpoints support review. No C# recording import, reconnect or public matchmaking. |
 | Random maps and headless matches | Seeded skirmishes support AI, multiplayer and map export. The 24 by 24 maps have mirrored starts and dedicated sites. The navigation generator remains available. |
-| AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. Full behavior parity, advanced queues and transport remain deferred. |
+| AI, training and editor | [AI tools](ai.md) and [map editor](editor.md) are available. M16 adds queued movement. Full behavior parity and transport remain deferred. |
 | Independent assets | Procedural terrain, Bevy font, generated cues and local Series 9 exports. No installation discovery, sprite conversion or legacy readers. Final sound, music, art, further factions and balance tables are outstanding. |

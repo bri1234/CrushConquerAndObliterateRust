@@ -75,3 +75,21 @@ after restore, minimap pixels and deterministic generated map playback.
 The Bevy clock test compares every tick with direct simulation at simulated
 4, 24, 60 and 144 FPS. The actual graphical replay and the headless process
 also produced identical traces for all 35 ticks in the Windows debug build.
+
+## Queued routes
+
+Select friendly units and **Shift + right-click** on the terrain or radar to
+append a stop. A normal move replaces the route. **H** halts the selection.
+Yellow rings mark active goals, cyan rings mark pending waypoints. The lines
+connect confirmed destinations. They do not predict the path around obstacles.
+
+The limit of 32 includes the current destination, following the C# reference
+`GameRules.MaximumRouteWaypointCount`. A full queue rejects the new order
+without losing any stops. Each unit gets its own formation slot at each stop.
+A completed or permanently blocked leg promotes the next one for the following
+tick. Each new march leg gets twelve retries. An assault replaces routes.
+
+The recording stores the resolved slots. The active goal and remaining queue
+survive checkpoint recovery. Run `cargo run --locked -- fixtures/waypoints.json`
+to follow a four-stop crossing. The integration tests cover overflow, ownership,
+blocked legs, replacement, cancellation, checkpoint recovery and both LAN peers.

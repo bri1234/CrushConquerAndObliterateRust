@@ -314,6 +314,7 @@ mod tests {
             position: Tile(8, 11).into(),
             goal: None,
             retries: None,
+            pending: Default::default(),
             health: Health(5),
         });
         world.battle_view().unwrap().service_units();

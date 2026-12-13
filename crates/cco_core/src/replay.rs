@@ -250,19 +250,37 @@ impl Replay {
 
     /// Record resolved formation slots. The remote seat is legal only in duels.
     pub fn march(&mut self, player: u8, slots: &[(u32, crate::Tile)]) {
-        if self.finished()
-            || self.world.map().is_none()
-            || player > 1
-            || (player == 1 && self.input.scenario != Scenario::Duel)
-        {
-            return;
-        }
-        self.enqueue(
+        self.movement(
             player,
             slots
                 .iter()
                 .map(|&(unit, to)| crate::Order::March { unit, to }),
         );
+    }
+
+    /// Append resolved slots without disturbing active movement.
+    pub fn waypoint(&mut self, player: u8, slots: &[(u32, crate::Tile)]) {
+        self.movement(
+            player,
+            slots
+                .iter()
+                .map(|&(unit, to)| crate::Order::Waypoint { unit, to }),
+        );
+    }
+
+    /// Stop selected actors on the next confirmed tick.
+    pub fn stop(&mut self, player: u8, ids: &[u32]) {
+        self.movement(player, ids.iter().map(|&unit| crate::Order::Stop { unit }));
+    }
+
+    /// Only external duels allow red input. Record the resolved destinations.
+    fn movement(&mut self, player: u8, orders: impl IntoIterator<Item = crate::Order>) {
+        if !self.finished()
+            && self.world.map().is_some()
+            && (player == 0 || (player == 1 && self.input.scenario == Scenario::Duel))
+        {
+            self.enqueue(player, orders);
+        }
     }
 
     /// Append local orders to a live, open-ended navigation recording.
