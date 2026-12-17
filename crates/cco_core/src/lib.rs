@@ -23,6 +23,9 @@ pub use replay::{Error, REPLAY_VERSION, RULESET_VERSION, Replay, SNAPSHOT_VERSIO
 use serde::{Deserialize, Serialize};
 pub use world::{Event, MAX_WAYPOINTS, World};
 
+/// Shared time limit for victory, live battles and recorded battle input.
+const BATTLE_TICKS: u32 = 1800;
+
 /// One tile in signed 32.32 units.
 const ONE: i64 = 1 << 32;
 /// Width and height of each independent M0 test map.

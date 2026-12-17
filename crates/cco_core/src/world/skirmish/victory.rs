@@ -5,7 +5,7 @@ impl Skirmish {
     /// Equal HQ integrity at timeout or simultaneous destruction means a draw.
     pub(super) fn check_outcome(&mut self, completed_ticks: u32, events: &mut Vec<Event>) {
         let [a, b] = &self.sides;
-        if a.hq == 0 || b.hq == 0 || completed_ticks >= 1800 {
+        if a.hq == 0 || b.hq == 0 || completed_ticks >= crate::BATTLE_TICKS {
             for p in 0..=1 {
                 if self.sides[p as usize].hq == 0 {
                     events.push(Event::Blast(self.layout.home(p)));

@@ -5,6 +5,32 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M29 through M31
+
+At M31 the workspace passed 150 tests. The release suite for the five
+headless crates passed 110. Formatting, Clippy with warnings denied and
+Rustdoc including private items passed.
+
+- M29 tests cover each production block reason and precedence when several
+  rules fail. The client checks consistent messages on the panel and cursor.
+- M30 sends the same orders to an offline game and a loopback pair. A group
+  that exceeds the remaining capacity is rejected in full. The last legal
+  order still fits. The three recordings and state hashes agree.
+- M31 tests cover versions 1 through 4, conversion to live input, rewind,
+  insertion before existing future commands and failed restore. Existing
+  tests cover invalid schedules, AI save recovery, viewer seeks and peer hashes.
+
+The M26 comparison described below was repeated after M31. All 4,108 ticks
+and 22 checkpoint files matched. The reference saves resumed correctly.
+`./scripts/check-replays.ps1` also passed across debug and release builds.
+
+The graphical debug client ran the built-in acceptance scenario. It loaded
+the quick save at tick 70, then recorded a blue victory at tick 195. Playback
+stepped back from tick 100 to 99 and resumed at double speed. All 196 viewer
+trace lines matched the corresponding headless ticks, including the repeated
+tick. Live play, replay and the release headless runner ended at hash
+`386c8c4d06969f1f`.
+
 ## M27 and M28
 
 The local comparison used commit `a589b19` as the M26 reference. The release

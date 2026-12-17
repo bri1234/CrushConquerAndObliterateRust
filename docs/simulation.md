@@ -40,8 +40,8 @@ Any future random stream must specify its algorithm and checkpoint its state.
    GameCommandExecutor. Reject illegal orders individually and emit Rejected.
    The last valid move for a unit in the batch determines its destination.
 4. Advance units in creation order. IDs start at one and are never reused.
-   Removal preserves relative order. Construction currently records occupied
-   squares in placement order without allocating full building entities.
+   Removal preserves relative order. The baseline construction scenario records
+   occupied squares in placement order. Battles assign stable building IDs.
 5. Increment the completed tick count. Return events to the caller. The state
    contains no frame times, rendering data or transient events.
 
@@ -172,6 +172,27 @@ keeps the preview open. The core validates gameplay rules at execution time.
 The client test `local_and_loopback_batches_match_and_overflow_is_atomic`
 leaves one slot free, rejects a two-unit group and fills the last slot with
 an assault. Both peers must match the offline command bytes and state hash.
+
+## Replay and checkpoint modules
+
+M31 keeps the public `Replay` methods and the JSON field order in place.
+The implementation separates three responsibilities.
+
+- [Input](../crates/cco_core/src/replay/input.rs) checks versions, duration
+  and scenario settings. Live games and parsed recordings use the same
+  tick-zero initialization. Rewind keeps the complete command stream.
+- [Commands](../crates/cco_core/src/replay/commands.rs) validates and sorts
+  the schedule, inserts new orders after the same player's existing orders
+  for that tick and selects the contiguous slice for each step.
+- [Checkpoints](../crates/cco_core/src/replay/checkpoint.rs) handles hashes,
+  snapshots and offline controller recovery. To restore a battle it builds a
+  temporary world and steps through the already validated input. This avoids
+  serializing, parsing and sorting a second copy of the recording. Only a
+  verified world replaces the running one.
+
+The same step function enforces terminal outcomes and the scheduled horizon
+for both normal execution and reconstruction. The 1,800-tick battle limit
+is shared by victory checks, input validation and offline resume.
 
 ## Module boundaries
 

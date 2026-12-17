@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M27 through M30 are complete. See [product definitions and order identity](docs/simulation.md#product-definitions-and-order-identity) and the [M26 comparison](docs/verification.md#m27-and-m28). M31 is planned.
+**Status** — M27 through M31 are complete. See [production and building identity](docs/simulation.md#product-definitions-and-order-identity), [availability](docs/simulation.md#production-availability), [player orders](docs/simulation.md#player-orders), [replay modules](docs/simulation.md#replay-and-checkpoint-modules) and [verification](docs/verification.md#m29-through-m31).
 
 M24 through M26 covered [industry](docs/skirmish.md#industry), [research](docs/skirmish.md#lab-research) and [defenses](docs/skirmish.md#base-defense). See [replay review](docs/review.md). See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
@@ -554,6 +554,11 @@ rejection and compares both peers with an offline recording.
 
 **Exit criteria** — Verify historical recordings and malformed inputs,
 cross-profile restore, offline AI resume, timeline seeking and network hashes.
+
+**Result** — [Replay modules](docs/simulation.md#replay-and-checkpoint-modules)
+share startup and stepping across live play and recovery. The [checks](docs/verification.md#m29-through-m31)
+reproduced every M26 reference tick and checkpoint. The graphical viewer
+and headless runner reached the same result after a backward seek.
 
 ## Engineering and documentation standards
 
