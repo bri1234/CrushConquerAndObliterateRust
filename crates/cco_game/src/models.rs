@@ -11,7 +11,7 @@ use std::collections::HashMap;
 pub(crate) enum Actor {
     Mobile(u32),
     Base(Tile),
-    Site(u8, Tile),
+    Site(u8, cco_core::BuildingId),
     Tanker(u8),
 }
 
@@ -183,7 +183,7 @@ pub(crate) fn sync(
                         continue;
                     };
                     draw(
-                        Actor::Site(p, t),
+                        Actor::Site(p, building.id()),
                         p,
                         visual,
                         field::position(t) + Vec3::new(offset, 0., offset),

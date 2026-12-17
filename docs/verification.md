@@ -5,6 +5,28 @@ The tested host was the M0 development laptop. Windows Sandbox and a separate
 clean Windows installation were unavailable. Clearing a child process environment
 does not remove installed software, shared libraries or user settings.
 
+## M27 and M28
+
+The local comparison used commit `a589b19` as the M26 reference. The release
+headless runner recorded all 22 fixtures before the changes and saved one
+checkpoint near the midpoint of each recording. The new runner reproduced
+all 4,108 ticks, including hashes, events and final summaries. All 22 new
+checkpoints matched the old bytes. Resuming each M26 checkpoint reproduced
+the rest of its trace. The Bevy client also matched the M26 traces for
+all 215 defense ticks and 220 industry ticks. Captures at ticks 186 and
+216 respectively showed the walls, towers, factories and deployed units.
+The separate `./scripts/check-replays.ps1` check
+also passed for all fixtures across debug and release builds.
+
+The workspace passed 143 tests and the release headless suite passed 106.
+Formatting, Clippy and Rustdoc with private items passed. Use
+`cargo test --locked -p cco_core --test production` for the faction catalog,
+producer binding, rejected orders and rebuilding on a cancelled tile after
+restore. A core unit test reverses the order of pending wall foundations to
+exercise cancellation and completion by identity. The network test
+`repeated_defense_orders_round_trip_on_both_peers` compares the actual
+job and building IDs while two walls are pending.
+
 ## M24 through M26
 
 The package verifier runs the industry and defenses demonstrations graphically

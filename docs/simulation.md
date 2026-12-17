@@ -127,6 +127,25 @@ lab. `Blueprint::prerequisites()` yields the producer first, then any additional
 requirements in declaration order. The first missing prerequisite determines
 the reported failure. The client owns models and shortcuts.
 
+M28 assigns a `ProductionOrderId` to each accepted order in execution order.
+Both seats share one sequence starting at one. A new foundation gets a
+distinctly typed `BuildingId` from its construction order's number. Previews
+and rejected commands consume no IDs. Cancellation and destruction never
+return IDs to the sequence. A replacement on the same tile has a new ID.
+
+`Job::building_id` refers to the reserved foundation during construction.
+Unit and research jobs bind to an operational producer at purchase time.
+`Side::building_by_id` resolves either reference. Completing or cancelling
+a job uses this exact binding even when other walls of the same kind are
+pending. A blocked exit leaves the prepaid job bound to its factory.
+The current rules keep factories and labs operational for the rest of play.
+
+IDs are local to a battle. The network exchanges the original commands.
+The checkpoint and hash projection still includes only `product` and
+`remaining` for each job. Restoring a battle replays the prefix, including
+cancelled orders, to recover the same identities and next sequence number.
+Tests compare these runtime fields directly in addition to the hashes.
+
 ## Module boundaries
 
 - `world/skirmish.rs` controls the order of the tick. Its short-lived

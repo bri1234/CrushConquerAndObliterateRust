@@ -1,4 +1,4 @@
-//! Stable v1–v3 checkpoint and hash representation. Only this boundary
+//! Stable v1–v4 checkpoint and hash representation. Only this boundary
 //! projects the runtime model back to historical flags and role lists.
 use super::{Scenario, Tick, Tile, Unit, UnitId, UnitKind, World, navigation::Field};
 use crate::{Deployment, Difficulty, Faction, Job, Outcome, Product, Side, Site};
@@ -49,6 +49,7 @@ struct SideRecord<'a> {
     hq: u16,
     converter: bool,
     factory: bool,
+    // Job serializes product and remaining work only. Replay restores the IDs.
     queue: &'a VecDeque<Job>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     sites: Vec<&'a Site>,

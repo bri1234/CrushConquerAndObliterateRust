@@ -99,7 +99,7 @@ impl BattleTick<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Building, BuildingState, Health, Site, World};
+    use super::super::{Building, BuildingId, BuildingState, Health, Site, World};
     use super::*;
     use crate::{BuildingKind, Scenario};
 
@@ -108,6 +108,7 @@ mod tests {
         world.battle.as_mut().unwrap().sides[0]
             .buildings
             .push(Building {
+                id: BuildingId(1),
                 site: Site {
                     at: Tile(8, 10),
                     kind: BuildingKind::ArcTower,

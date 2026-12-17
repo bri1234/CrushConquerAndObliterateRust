@@ -1,8 +1,9 @@
 //! Authoritative orders, production queue and scripted opponent.
 use super::{
-    Action, BattleTick, Building, BuildingState, Event, Health, Job, PlayerId, Product,
-    ProductionKind, Site, Unit, World,
+    Action, BattleTick, Building, BuildingId, BuildingState, Event, Health, Job, PlayerId, Product,
+    ProductionKind, Site, Skirmish, Unit, World,
 };
+
 impl World {
     /// Apply an order using the same economy rules for both players.
     pub(in crate::world) fn action(
@@ -27,48 +28,25 @@ impl World {
         };
         match order {
             Action::Purchase(item) | Action::Place(item, _) => {
-                if side.blocked(item).is_some() || (item.needs_site() && plan.is_none()) {
+                if !battle.purchase(p, item, plan) {
                     return false;
                 }
-                if let ProductionKind::Structure(kind) = side.faction.product(item).production {
-                    let custom = plan.is_some();
-                    let site = match plan {
-                        Some(site) => site,
-                        None => {
-                            let Some((at, _)) = battle.layout.foundation(p, side.faction, item)
-                            else {
-                                return false;
-                            };
-                            Site {
-                                kind,
-                                at,
-                                lane: vec![],
-                            }
-                        }
-                    };
-                    side.buildings.push(Building {
-                        site,
-                        state: BuildingState::UnderConstruction,
-                        health: None,
-                        custom,
-                    });
-                }
-                side.credits.0 -= side.price(item);
-                side.queue.push_back(Job {
-                    product: item,
-                    remaining: side.duration(item),
-                });
                 events.push(Event::Ordered(p, item));
             }
             Action::Cancel => {
                 let Some(job) = side.queue.pop_back() else {
                     return false;
                 };
-                // Cancel the newest matching foundation. Older instances can
-                // already be operational or waiting ahead of this order.
-                if let Some(i) = side.buildings.iter().rposition(|b| {
-                    b.product() == job.product && b.state == BuildingState::UnderConstruction
-                }) {
+                if matches!(
+                    side.faction.product(job.product).production,
+                    ProductionKind::Structure(_)
+                ) {
+                    let i = side
+                        .buildings
+                        .iter()
+                        .position(|b| b.id == job.building_id)
+                        .expect("queued construction reserves its site");
+                    debug_assert_eq!(side.buildings[i].state, BuildingState::UnderConstruction);
                     side.buildings.remove(i);
                 }
                 side.credits.0 += side.price(job.product);
@@ -110,6 +88,62 @@ impl World {
     }
 }
 
+impl Skirmish {
+    /// Bind one accepted order to a new foundation or an existing producer.
+    /// Both seats share one sequence. Rejection and previews leave it untouched.
+    fn purchase(&mut self, p: u8, item: Product, plan: Option<Site>) -> bool {
+        let side = &mut self.sides[p as usize];
+        if side.blocked(item).is_some() || (item.needs_site() && plan.is_none()) {
+            return false;
+        }
+
+        let id = self.next_order;
+        let spec = side.faction.product(item);
+        let building_id = if let ProductionKind::Structure(kind) = spec.production {
+            let custom = plan.is_some();
+            let site = if let Some(site) = plan {
+                site
+            } else {
+                let Some((at, _)) = self.layout.foundation(p, side.faction, item) else {
+                    return false;
+                };
+                Site {
+                    kind,
+                    at,
+                    lane: vec![],
+                }
+            };
+            // A construction order creates exactly one building.
+            let building_id = BuildingId(id.0);
+            side.buildings.push(Building {
+                id: building_id,
+                site,
+                state: BuildingState::UnderConstruction,
+                health: None,
+                custom,
+            });
+            building_id
+        } else {
+            let producer = spec
+                .producer()
+                .expect("units and research require a producer");
+            side.operational(producer.into())
+                .expect("availability requires an operational producer")
+                .id()
+        };
+
+        self.next_order.0 += 1;
+        side.credits.0 -= side.price(item);
+        side.queue.push_back(Job {
+            id,
+            building_id,
+            product: item,
+            remaining: side.duration(item),
+        });
+        true
+    }
+}
+
 impl BattleTick<'_> {
     /// Finish at most one prepaid order. Wait if every factory exit is occupied.
     pub(super) fn production(&mut self, owner: PlayerId, events: &mut Vec<Event>) {
@@ -125,29 +159,31 @@ impl BattleTick<'_> {
             return;
         }
         let item = job.product;
-        let at = match side.faction.product(item).production {
+        let building_id = job.building_id;
+        let spec = side.faction.product(item);
+        let building = side
+            .buildings
+            .iter_mut()
+            .find(|b| b.id == building_id)
+            .expect("a queued job retains its foundation or producer");
+        let origin = building.site.at;
+        let at = match spec.production {
             ProductionKind::Structure(kind) => {
-                let building = side
-                    .buildings
-                    .iter_mut()
-                    .find(|b| b.site.kind == kind && b.state == BuildingState::UnderConstruction)
-                    .expect("queued construction reserves its site");
+                debug_assert_eq!(building.site.kind, kind);
+                debug_assert_eq!(building.state, BuildingState::UnderConstruction);
                 building.state = BuildingState::Operational;
                 if item.defense() {
-                    building.health = Some(Health(side.faction.product(item).health));
+                    building.health = Some(Health(spec.health));
                 }
-                building.site.at
+                origin
             }
             ProductionKind::Research(tech) => {
                 side.upgrades.push(tech);
-                side.building(side.faction.product(item).producer().unwrap().into())
-                    .expect("research requires a lab")
-                    .site
-                    .at
+                origin
             }
             ProductionKind::Mobile { kind, .. } => {
                 let reserved = battle.reserved();
-                let Some(at) = battle.production_exits(p, item).into_iter().find(|t| {
+                let Some(at) = battle.producer_exits(p, origin).into_iter().find(|t| {
                     !reserved.contains(t)
                         && self.field.map.passable(*t)
                         && !self.units.iter().any(|u| u.occupies(*t))
@@ -156,7 +192,6 @@ impl BattleTick<'_> {
                 };
                 let id = battle.next_id;
                 battle.next_id.0 += 1;
-                let health = battle.sides[p as usize].faction.product(item).health;
                 self.units.push(Unit {
                     id,
                     owner,
@@ -168,12 +203,48 @@ impl BattleTick<'_> {
                     pending: Default::default(),
                     flight: (kind == super::UnitKind::Glider).then(Box::default),
                     boarding: None,
-                    health: Health(health),
+                    health: Health(spec.health),
                 });
                 at
             }
         };
         battle.sides[p as usize].queue.pop_front();
         events.push(Event::Ready(p, item, at));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Scenario, Tile};
+
+    /// Deliberately change storage order to distinguish identity from FIFO position.
+    #[test]
+    fn cancellation_and_completion_follow_the_reserved_site_after_reordering() {
+        let mut world = World::initial(Scenario::Skirmish, 9);
+        let mut events = Vec::new();
+        assert!(world.action(0, Action::Purchase(Product::Converter), &mut events));
+        for _ in 0..15 {
+            world.advance(&[]);
+        }
+        let [a, b, c] = [Tile(8, 9), Tile(8, 10), Tile(8, 11)];
+        for at in [a, b, c] {
+            assert!(world.action(0, Action::Place(Product::Wall, at), &mut events));
+        }
+        world.advance(&[]);
+        let side = &mut world.battle.as_mut().unwrap().sides[0];
+        side.buildings[1..].reverse();
+        assert!(world.action(0, Action::Cancel, &mut events));
+        for _ in 0..3 {
+            world.advance(&[]);
+        }
+        let side = &world.skirmish().unwrap().sides[0];
+        assert_eq!(
+            side.buildings()
+                .filter(|b| b.product() == Product::Wall)
+                .map(|building| (building.site().at, building.health()))
+                .collect::<Vec<_>>(),
+            [(b, None), (a, Some(32))]
+        );
     }
 }

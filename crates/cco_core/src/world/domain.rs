@@ -109,9 +109,18 @@ pub enum BuildingState {
     Operational,
 }
 
-/// Ownership follows the containing side. Defenses are identified by their tile.
+/// Unique within a battle, including cancelled orders on both sides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ProductionOrderId(pub(super) u64);
+
+/// A site's identity survives completion. Rebuilding on the same tile assigns a new ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BuildingId(pub(super) u64);
+
+/// Ownership follows the containing side. All sites retain purchase order.
 #[derive(Debug)]
 pub struct Building {
+    pub(super) id: BuildingId,
     pub(super) site: Site,
     pub(super) state: BuildingState,
     pub(super) custom: bool,
@@ -119,6 +128,11 @@ pub struct Building {
 }
 
 impl Building {
+    /// Match-local identity assigned when construction was accepted.
+    pub fn id(&self) -> BuildingId {
+        self.id
+    }
+
     /// Production identifier of this site, independent of other sites of its kind.
     pub fn product(&self) -> Product {
         self.site.kind.into()

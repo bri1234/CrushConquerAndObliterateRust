@@ -1,6 +1,6 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M27 is complete. M28 through M31 are planned.
+**Status** — M27 and M28 are complete. See [product definitions and order identity](docs/simulation.md#product-definitions-and-order-identity) and the [M26 comparison](docs/verification.md#m27-and-m28). M29 through M31 are planned.
 
 M24 through M26 covered [industry](docs/skirmish.md#industry), [research](docs/skirmish.md#lab-research) and [defenses](docs/skirmish.md#base-defense). See [replay review](docs/review.md). See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
@@ -514,6 +514,10 @@ preserve the original completion ticks and deployment positions.
 **Exit criteria** — Exercise repeated sites, cancellation, rebuilding on
 the same tile, storage reordering and both network seats. Compare checkpoint
 bytes and resumed traces with M26.
+
+**Result** — The client and simulation resolve each job by building ID.
+[Verification](docs/verification.md#m27-and-m28) covers repeated orders,
+matching identities on both peers and unchanged M26 checkpoints.
 
 ### M29 — Type production availability and rejection reasons
 

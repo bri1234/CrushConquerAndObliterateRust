@@ -8,7 +8,7 @@ mod victory;
 
 use super::{
     Event, Health, PlayerId, Unit, UnitId, UnitKind, World,
-    domain::{Building, BuildingState, Credits},
+    domain::{Building, BuildingId, BuildingState, Credits, ProductionOrderId},
 };
 use crate::{Deployment, Faction, Product, ProductionKind, Site, Tile, Upgrade};
 use serde::{Deserialize, Serialize};
@@ -59,8 +59,14 @@ pub enum Outcome {
 }
 
 /// A prepaid production order, including its remaining work.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Job {
+    /// Restore regenerates identities by replaying the accepted orders.
+    #[serde(skip)]
+    pub id: ProductionOrderId,
+    /// Reserved foundation for construction, operational producer otherwise.
+    #[serde(skip)]
+    pub building_id: BuildingId,
     pub product: Product,
     pub remaining: u16,
 }
@@ -108,6 +114,11 @@ impl Side {
     /// All foundations in purchase order, including repeated defenses.
     pub fn buildings(&self) -> impl Iterator<Item = &Building> {
         self.buildings.iter()
+    }
+
+    /// Resolve a queued job's foundation or producer, including repeated sites.
+    pub fn building_by_id(&self, id: BuildingId) -> Option<&Building> {
+        self.buildings.iter().find(|building| building.id == id)
     }
 
     /// Find the first matching foundation. Use buildings() for defenses.
@@ -178,9 +189,14 @@ impl Side {
         if let Product::Research(tech) = item {
             return self.upgraded(tech);
         }
+        self.operational(item).is_some()
+    }
+
+    /// The first operational instance satisfies dependencies and accepts jobs.
+    fn operational(&self, item: Product) -> Option<&Building> {
         self.buildings
             .iter()
-            .any(|b| b.product() == item && b.state == BuildingState::Operational)
+            .find(|b| b.product() == item && b.state == BuildingState::Operational)
     }
 
     /// The script and all four planners use the same legal opening.
@@ -234,6 +250,8 @@ pub struct Skirmish {
     pub sides: [Side; 2],
     pub result: Option<Outcome>,
     pub(super) next_id: UnitId,
+    /// Consumed only after validation, in canonical command execution order.
+    next_order: ProductionOrderId,
 }
 
 impl Default for Skirmish {
@@ -243,6 +261,7 @@ impl Default for Skirmish {
             sides: Default::default(),
             result: None,
             next_id: UnitId(3),
+            next_order: ProductionOrderId(1),
         }
     }
 }
@@ -357,6 +376,7 @@ mod tests {
         world.battle.as_mut().unwrap().sides[0]
             .buildings
             .push(Building {
+                id: BuildingId(1),
                 state: BuildingState::Operational,
                 health: None,
                 custom: true,

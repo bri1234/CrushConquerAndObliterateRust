@@ -529,9 +529,18 @@ fn repeated_defense_orders_round_trip_on_both_peers() {
     let orders =
         [Tile(15, 14), Tile(15, 13)].map(|at| Intent::Action(Action::Place(Product::Wall, at)));
     assert!(p.guest.queue(&orders));
+    let mut both_pending = false;
     for _ in 0..15 {
         p.advance();
+        let jobs = &p.blue.world().skirmish().unwrap().sides[1].queue;
+        assert_eq!(jobs, &p.red.world().skirmish().unwrap().sides[1].queue);
+        if jobs.len() == 2 {
+            assert_ne!(jobs[0].id, jobs[1].id);
+            assert_ne!(jobs[0].building_id, jobs[1].building_id);
+            both_pending = true;
+        }
     }
+    assert!(both_pending);
     assert_eq!(
         p.blue.world().skirmish().unwrap().sides[1]
             .buildings()

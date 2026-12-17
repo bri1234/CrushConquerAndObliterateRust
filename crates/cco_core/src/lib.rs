@@ -6,7 +6,9 @@ pub use faction::{Blueprint, Faction, MIRROR, Rules};
 pub mod landscape;
 mod map;
 pub use map::{Base, Brush, Deployment, Map, SIDE, Spawn, Terrain};
-pub use world::domain::{Building, BuildingKind, BuildingState, UnitKind};
+pub use world::domain::{
+    Building, BuildingId, BuildingKind, BuildingState, ProductionOrderId, UnitKind,
+};
 pub use world::formation::Formation;
 pub use world::navigation::{Contact, Fog};
 pub use world::placement::{PlacementError, Site};

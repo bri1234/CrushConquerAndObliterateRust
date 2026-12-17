@@ -97,10 +97,10 @@ pub fn show(
     }
     let world = game.replay.world();
     if let Some(b) = world.skirmish() {
-        // Repeatable sites use their tile as identity. Never draw enemy
+        // Highlight only the exact foundation at the front of the queue. Hide enemy
         // construction plans or bars for contacts outside current sight.
         for (p, side) in b.sides.iter().enumerate() {
-            let mut active = side.queue.front().map(|j| j.product);
+            let active = side.queue.front().map(|j| j.building_id);
             for site in side.buildings().filter(|s| s.product().defense()) {
                 let t = site.site().at;
                 if let Some(hp) = site.health() {
@@ -120,8 +120,7 @@ pub fn show(
                         );
                     }
                 } else if p == me as usize {
-                    let color = if active == Some(site.product()) {
-                        active = None;
+                    let color = if active == Some(site.id()) {
                         Color::srgb(1., 0.77, 0.2)
                     } else {
                         Color::srgb(0.14, 0.9, 1.)
@@ -134,21 +133,20 @@ pub fn show(
                 }
             }
         }
+        let side = &b.sides[me as usize];
         for item in Product::BUILDINGS.into_iter().filter(|p| !p.defense()) {
-            if !b.sides[me as usize].built(item)
-                && (!controls.manual
-                    || b.sides[me as usize].queue.iter().any(|j| j.product == item))
-            {
+            let site = side.building(item);
+            if !side.built(item) && (!controls.manual || site.is_some()) {
                 let Some((t, size)) = b.foundation(me, item) else {
                     continue;
                 };
                 let edge = f32::from(size);
                 let half = (edge - 1.) * 0.5;
                 let center = position(t) + Vec3::new(half, 0.05, half);
-                let active = b.sides[me as usize]
+                let active = side
                     .queue
                     .front()
-                    .is_some_and(|j| j.product == item);
+                    .is_some_and(|j| site.is_some_and(|building| building.id() == j.building_id));
                 gizmos.cube(
                     Transform::from_translation(center).with_scale(Vec3::new(
                         edge - 0.05,
