@@ -146,6 +146,19 @@ The checkpoint and hash projection still includes only `product` and
 cancelled orders, to recover the same identities and next sequence number.
 Tests compare these runtime fields directly in addition to the hashes.
 
+## Production availability
+
+M29 makes `Side::blocked` return `Option<ProductionBlockReason>`. Purchasing,
+placement and AI planning query the same rule. Faction restrictions come
+first, followed by completed or queued research, duplicate sites, the first
+missing prerequisite, queue capacity and credits. A missing prerequisite
+carries the exact product, including the upgrade for a research dependency.
+
+Placement keeps its independent seat and footprint checks. It wraps a failed
+production check in `PlacementError::Unavailable`. The client translates that
+reason in `command/feedback.rs` for both the panel and the placement cursor.
+The recorded rejection event retains its original player and sequence.
+
 ## Module boundaries
 
 - `world/skirmish.rs` controls the order of the tick. Its short-lived

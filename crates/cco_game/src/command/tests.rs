@@ -625,3 +625,35 @@ fn defensive_page_exposes_all_sites_and_opens_a_wall_preview() {
         Some(Product::Wall)
     );
 }
+
+#[test]
+fn panel_and_cursor_explain_the_same_missing_prerequisite() {
+    let mut app = client(Opponent::default().start(), None);
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Digit2);
+    let game = app.world().resource::<Match>();
+    let error = game
+        .replay
+        .world()
+        .plan_site(0, Product::Factory, cco_core::Tile(8, 12))
+        .unwrap_err();
+    assert_eq!(game.feedback, "Build site 1 first");
+    assert_eq!(placement_message(error), game.feedback);
+    assert_eq!(
+        placement_message(cco_core::PlacementError::Blocked),
+        "Site blocked or unseen"
+    );
+
+    for _ in 0..3 {
+        press(&mut app, KeyCode::Tab);
+    }
+    let items = rows(
+        app.world().resource::<Match>(),
+        app.world().resource::<Controls>(),
+    );
+    assert!(
+        items
+            .iter()
+            .any(|r| r.disabled && r.text.contains("Build a lab first"))
+    );
+}

@@ -71,6 +71,18 @@ pub struct Job {
     pub remaining: u16,
 }
 
+/// First failed rule for a product, in the order checked by [Side::blocked].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProductionBlockReason {
+    UnavailableForFaction(Faction),
+    AlreadyResearched,
+    ResearchQueued,
+    SiteAlreadyOrdered,
+    MissingPrerequisite(Product),
+    QueueFull,
+    InsufficientCredits,
+}
+
 /// Logistics and production state for one commander.
 #[derive(Debug)]
 pub struct Side {
@@ -209,37 +221,30 @@ impl Side {
     }
 
     /// Explain disabled build options, including dependencies and duplicates.
-    pub fn blocked(&self, item: Product) -> Option<&'static str> {
+    pub fn blocked(&self, item: Product) -> Option<ProductionBlockReason> {
+        use ProductionBlockReason::*;
         let spec = self.faction.product(item);
         if item.advanced() && self.faction == Faction::Relay {
-            return Some("Unavailable for Relay");
+            return Some(UnavailableForFaction(self.faction));
         }
         if let Product::Research(tech) = item {
             if self.upgraded(tech) {
-                return Some("Already researched");
+                return Some(AlreadyResearched);
             }
             if self.queue.iter().any(|job| job.product == item) {
-                return Some("Research already queued");
+                return Some(ResearchQueued);
             }
         }
         if !item.defense() && self.building(item).is_some() {
-            return Some("Site already ordered");
+            return Some(SiteAlreadyOrdered);
         }
         if let Some(needed) = spec.prerequisites().find(|&req| !self.built(req)) {
-            return Some(match needed {
-                Product::Factory => "Build site 2 first",
-                Product::Turbine => "Build a turbine first",
-                Product::Depot => "Build a depot first",
-                Product::Research(_) => "Research refining first",
-                Product::Lab => "Build a lab first",
-                Product::MacroFactory => "Build a macro factory",
-                _ => "Build site 1 first",
-            });
+            return Some(MissingPrerequisite(needed));
         }
         if self.queue.len() >= 6 {
-            return Some("Production queue full");
+            return Some(QueueFull);
         }
-        (self.credits < Credits(self.price(item))).then_some("Insufficient credits")
+        (self.credits < Credits(self.price(item))).then_some(InsufficientCredits)
     }
 }
 

@@ -1,7 +1,7 @@
 //! Construction plans shared by the cursor preview and the authoritative tick.
 use super::{World, domain::BuildingKind, navigation::Fog, skirmish::Skirmish};
 use crate::{
-    Product, ProductionKind, Tile,
+    Product, ProductionBlockReason, ProductionKind, Tile,
     map::{Grid, distances},
 };
 use serde::Serialize;
@@ -24,8 +24,8 @@ pub enum PlacementError {
     CutsCrossing,
     #[error("Factory needs an exit")]
     NoExit,
-    #[error("{0}")]
-    Unavailable(&'static str),
+    #[error("product unavailable: {0:?}")]
+    Unavailable(ProductionBlockReason),
 }
 
 /// A paid site replaces a default pad after completion. The service lane runs

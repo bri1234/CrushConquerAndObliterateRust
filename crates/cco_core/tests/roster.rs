@@ -52,7 +52,12 @@ fn extra_sites_require_a_position_and_can_be_refunded() {
             .unwrap();
         let relay = &r.world().skirmish().unwrap().sides[1];
         for item in [Turbine, Depot, Reaper, SysTech] {
-            assert_eq!(relay.blocked(item), Some("Unavailable for Relay"));
+            assert_eq!(
+                relay.blocked(item),
+                Some(cco_core::ProductionBlockReason::UnavailableForFaction(
+                    Faction::Relay
+                ))
+            );
         }
         let at = Tile(7, 9);
         assert!(r.world().plan_site(0, Turbine, at).is_err());

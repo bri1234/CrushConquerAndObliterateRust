@@ -1,4 +1,5 @@
 //! Research is paid once, ordered in the common queue and scoped to one seat.
+use cco_core::ProductionBlockReason::*;
 use cco_core::{Action::*, Event, Product::*, Replay, Upgrade::*};
 
 const DEMO: &[u8] = include_bytes!("../../../fixtures/research.json");
@@ -19,7 +20,7 @@ fn restored_research_changes_future_batches_only() {
     assert_eq!(blue.shipment(), 40);
     assert_eq!(
         blue.blocked(Research(Automation)),
-        Some("Research refining first")
+        Some(MissingPrerequisite(Research(Refining)))
     );
     let mut restored = at(0);
     restored.restore(&r.snapshot()).unwrap();
@@ -48,7 +49,7 @@ fn the_queue_holds_a_single_claim_and_cancel_refunds_it() {
     let tech = Research(Refining);
     let side = &r.world().skirmish().unwrap().sides[0];
     let expected = side.credits() + side.price(tech);
-    assert_eq!(side.blocked(tech), Some("Research already queued"));
+    assert_eq!(side.blocked(tech), Some(ResearchQueued));
     r.issue(0, Purchase(tech));
     r.issue(0, Cancel);
     let events = r.step().unwrap();
@@ -61,6 +62,6 @@ fn the_queue_holds_a_single_claim_and_cancel_refunds_it() {
     let done = at(76);
     assert_eq!(
         done.world().skirmish().unwrap().sides[0].blocked(tech),
-        Some("Already researched")
+        Some(AlreadyResearched)
     );
 }

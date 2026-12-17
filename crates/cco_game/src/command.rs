@@ -3,6 +3,9 @@ use crate::{Match, arena::Arena, controls::Controls};
 use bevy::prelude::*;
 use cco_core::{Action, Faction, Product, Replay, Upgrade};
 mod catalog;
+mod feedback;
+pub(crate) use feedback::placement_message;
+use feedback::production_message;
 mod rows;
 mod save;
 use rows::rows;
@@ -438,7 +441,7 @@ fn dispatch(
             };
             let side = &battle.sides[game.player() as usize];
             let reason = match order {
-                Action::Purchase(item) => side.blocked(item),
+                Action::Purchase(item) => side.blocked(item).map(production_message),
                 Action::Cancel if side.queue.is_empty() => Some("Queue is empty"),
                 _ => None,
             };

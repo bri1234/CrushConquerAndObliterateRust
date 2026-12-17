@@ -412,7 +412,7 @@ fn placement(
     }
     let site = match plan {
         Err(reason) => {
-            game.feedback = reason.to_string();
+            game.feedback = crate::command::placement_message(reason);
             return;
         }
         Ok(site) => site,

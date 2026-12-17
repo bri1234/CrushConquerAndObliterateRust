@@ -141,3 +141,31 @@ fn queued_units_and_research_keep_their_actual_producer() {
     }
     assert_eq!(seen, [Lab, Factory, MacroFactory].into_iter().collect());
 }
+
+#[test]
+fn product_rules_precede_capacity_and_capacity_precedes_price() {
+    use cco_core::ProductionBlockReason::*;
+    let mut game = Replay::multiplayer(Map::basin(), 9).unwrap();
+    game.issue(0, Purchase(Converter));
+    for _ in 0..15 {
+        game.step().unwrap();
+    }
+    game.issue(0, Purchase(Factory));
+    for _ in 15..75 {
+        game.step().unwrap();
+    }
+    for _ in 0..6 {
+        game.issue(0, Purchase(Scout));
+    }
+    game.step().unwrap();
+    let side = blue(&game);
+    assert_eq!(side.queue.len(), 6);
+    assert_eq!(side.credits(), 0);
+    assert_eq!(side.blocked(Factory), Some(SiteAlreadyOrdered));
+    assert_eq!(side.blocked(Reaper), Some(MissingPrerequisite(Turbine)));
+    assert_eq!(side.blocked(Striker), Some(QueueFull));
+    game.issue(0, Cancel);
+    game.step().unwrap();
+    assert_eq!(blue(&game).blocked(Striker), Some(InsufficientCredits));
+    assert_eq!(blue(&game).blocked(Scout), None);
+}

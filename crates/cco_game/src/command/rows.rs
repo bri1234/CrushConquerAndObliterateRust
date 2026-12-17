@@ -272,6 +272,7 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
             ));
         }
         for &(key, label, item) in PAGES[page].1 {
+            let blocked = us.blocked(item);
             let name = us.faction.product(item).name;
             let state = if !item.defense() && us.built(item) {
                 "Done".to_owned()
@@ -302,17 +303,15 @@ fn running(game: &Match, controls: &Controls, us: &Side, sound: Item) -> Vec<Ite
                     Automation => "Factories -25% time",
                     Overhaul => "Depot 2x repair",
                 };
-                let detail = if us.queue.iter().any(|j| j.product == item) {
-                    "Research queued"
-                } else if !us.built(item) {
-                    us.blocked(item).unwrap_or(bonus)
-                } else {
-                    bonus
+                let detail = match blocked {
+                    Some(cco_core::ProductionBlockReason::ResearchQueued) => "Research queued",
+                    Some(cco_core::ProductionBlockReason::AlreadyResearched) | None => bonus,
+                    Some(reason) => super::production_message(reason),
                 };
                 row.text.push_str(&format!("\n{detail}"));
                 row.height = 46.;
             }
-            row.disabled = us.blocked(item).is_some();
+            row.disabled = blocked.is_some();
             list.push(row);
         }
         list.push(Item::button(

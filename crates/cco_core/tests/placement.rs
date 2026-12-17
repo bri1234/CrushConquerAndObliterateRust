@@ -133,10 +133,12 @@ fn preview_errors_distinguish_bad_coordinates_from_unmet_requirements() {
         w.plan_site(0, Converter, Tile(23, 23)),
         Err(PlacementError::InvalidFootprint)
     );
-    assert!(matches!(
+    assert_eq!(
         w.plan_site(0, Factory, Tile(8, 12)),
-        Err(PlacementError::Unavailable(_))
-    ));
+        Err(PlacementError::Unavailable(
+            cco_core::ProductionBlockReason::MissingPrerequisite(Converter)
+        ))
+    );
     assert_eq!(
         w.plan_site(0, Converter, Tile(3, 10)),
         Err(PlacementError::Blocked)
