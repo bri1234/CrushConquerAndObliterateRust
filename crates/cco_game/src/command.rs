@@ -1,5 +1,5 @@
 //! Skirmish setup, command palette, pause and post-match report.
-use crate::{Match, arena::Arena, controls::Controls};
+use crate::{Match, arena::Arena, controls::Controls, orders::Orders};
 use bevy::prelude::*;
 use cco_core::{Action, Faction, Product, Replay, Upgrade};
 mod catalog;
@@ -453,18 +453,8 @@ fn dispatch(
             {
                 controls.placing = Some(item);
                 game.feedback = "Click site / Esc cancels".into();
-            } else {
-                if let Some(link) = &mut game.network {
-                    if !link.session.queue(&[cco_network::Intent::Action(order)]) {
-                        game.feedback = "Order batch full".into();
-                        return;
-                    }
-                } else {
-                    game.replay.command(order);
-                }
-                if order == Action::Assault {
-                    game.feedback = "Assault ordered".into();
-                }
+            } else if game.submit(Orders::Actions(&[order])) && order == Action::Assault {
+                game.feedback = "Assault ordered".into();
             }
         }
     }

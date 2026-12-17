@@ -1,5 +1,5 @@
 //! Input conversion and local-only overlays.
-use crate::{Match, field, models::Actor};
+use crate::{Match, field, models::Actor, orders::Orders};
 use bevy::prelude::*;
 use cco_core::{Formation, Tile};
 
@@ -79,19 +79,8 @@ pub fn formation_shortcut(
         return;
     }
     if keys.just_pressed(KeyCode::KeyH) && !state.selected.is_empty() {
-        let me = game.player();
-        if let Some(link) = &mut game.network {
-            let orders: Vec<_> = state
-                .selected
-                .iter()
-                .map(|&unit| cco_network::Intent::Stop { unit })
-                .collect();
-            if !link.session.queue(&orders) {
-                game.feedback = "Order batch full".into();
-                return;
-            }
-        } else {
-            game.replay.stop(me, &state.selected);
+        if !game.submit(Orders::Stop(&state.selected)) {
+            return;
         }
         game.feedback = "Halt ordered".into();
     }
@@ -299,21 +288,10 @@ pub(super) fn board_selection(game: &mut Match, selected: &[u32], carrier: u32) 
     if orders.is_empty() {
         return false;
     }
-    if let Some(link) = &mut game.network {
-        let batch: Vec<_> = orders
-            .into_iter()
-            .map(cco_network::Intent::Action)
-            .collect();
-        if !link.session.queue(&batch) {
-            game.feedback = "Order batch full".into();
-            return true;
-        }
-    } else {
-        for order in orders {
-            game.replay.command(order);
-        }
+    // Consume this click even on failure so it cannot become a move order.
+    if game.submit(Orders::Actions(&orders)) {
+        game.feedback = "Approaching glider".into();
     }
-    game.feedback = "Approaching glider".into();
     true
 }
 
@@ -327,25 +305,13 @@ pub(super) fn order_move(game: &mut Match, state: &Controls, t: Tile, append: bo
     if slots.is_empty() {
         return;
     }
-    if let Some(link) = &mut game.network {
-        let orders: Vec<_> = slots
-            .iter()
-            .map(|&(unit, to)| {
-                if append {
-                    cco_network::Intent::Waypoint { unit, to }
-                } else {
-                    cco_network::Intent::March { unit, to }
-                }
-            })
-            .collect();
-        if !link.session.queue(&orders) {
-            game.feedback = "Order batch full".into();
-            return;
-        }
-    } else if append {
-        game.replay.waypoint(me, &slots);
+    let orders = if append {
+        Orders::Waypoint(&slots)
     } else {
-        game.replay.march(me, &slots);
+        Orders::March(&slots)
+    };
+    if !game.submit(orders) {
+        return;
     }
     let label = if append { "Waypoint" } else { "Moving to" };
     game.feedback = format!("{label} {}, {}", t.0, t.1);
@@ -425,16 +391,7 @@ fn placement(
         );
     }
     game.feedback = "Click site / Esc cancels".into();
-    if confirm {
-        let order = cco_core::Action::Place(item, at);
-        if let Some(link) = &mut game.network {
-            if !link.session.queue(&[cco_network::Intent::Action(order)]) {
-                game.feedback = "Order batch full".into();
-                return;
-            }
-        } else {
-            game.replay.command(order);
-        }
+    if confirm && game.submit(Orders::Actions(&[cco_core::Action::Place(item, at)])) {
         state.placing = None;
         game.feedback = "Site requested".into();
     }

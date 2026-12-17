@@ -49,10 +49,9 @@ fn client(replay: Replay, network: Option<crate::online::Online>) -> App {
     app
 }
 
-#[test]
-fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
+/// Two independent graphical clients sharing only a loopback connection.
+fn loopback_clients() -> [App; 2] {
     use cco_network::{Role, Session};
-    use std::time::{Duration, Instant};
     let (host, blue) = Session::open(
         Role::Host,
         "127.0.0.1:0".parse().unwrap(),
@@ -69,8 +68,13 @@ fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
             archive: None,
         })
     };
-    let mut a = client(blue, link(host));
-    let mut b = client(red, link(guest));
+    [client(blue, link(host)), client(red, link(guest))]
+}
+
+#[test]
+fn lobby_shortcuts_and_guest_purchase_use_the_assigned_seat() {
+    use std::time::{Duration, Instant};
+    let [mut a, mut b] = loopback_clients();
     press(&mut a, KeyCode::Enter);
     press(&mut b, KeyCode::KeyH);
     assert!(b.world().resource::<Match>().phase == Phase::Setup);
@@ -656,4 +660,84 @@ fn panel_and_cursor_explain_the_same_missing_prerequisite() {
             .iter()
             .any(|r| r.disabled && r.text.contains("Build a lab first"))
     );
+}
+
+#[test]
+fn read_only_and_paused_sessions_reject_player_orders() {
+    let mut app = client(Opponent::default().start(), None);
+    let mut game = app.world_mut().resource_mut::<Match>();
+    let original = game.replay.recording();
+    for (phase, playback) in [
+        (Phase::Setup, false),
+        (Phase::Running, true),
+        (Phase::Paused, false),
+        (Phase::Results, false),
+    ] {
+        game.phase = phase;
+        game.playback = playback;
+        assert!(!game.submit(Orders::Stop(&[1])));
+        assert!(!game.submit(Orders::Actions(&[Action::Purchase(Product::Converter)])));
+    }
+    assert_eq!(game.replay.recording(), original);
+}
+
+#[test]
+fn local_and_loopback_batches_match_and_overflow_is_atomic() {
+    use cco_core::{Map, Tile};
+    use cco_network::PER_TICK;
+    use std::time::{Duration, Instant};
+
+    // Once each client completes the requested tick, stop polling it before the
+    // next batch is sealed. Both clients can then accept orders for that tick.
+    fn advance(pair: &mut [App; 2], tick: u32) {
+        let start = Instant::now();
+        while pair
+            .iter()
+            .any(|app| app.world().resource::<Match>().replay.world().tick() < tick)
+        {
+            for app in pair.iter_mut() {
+                if app.world().resource::<Match>().replay.world().tick() < tick {
+                    app.update();
+                    app.world_mut().run_schedule(FixedUpdate);
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    let mut pair = loopback_clients();
+    for app in &mut pair {
+        press(app, KeyCode::Enter);
+    }
+    advance(&mut pair, 1);
+    let mut local = client(Replay::multiplayer(Map::basin(), 9).unwrap(), None);
+    local.world_mut().resource_mut::<Match>().phase = Phase::Running;
+    local.world_mut().run_schedule(FixedUpdate);
+
+    for app in [&mut local, &mut pair[0]] {
+        let mut game = app.world_mut().resource_mut::<Match>();
+        assert!(game.submit(Orders::Actions(&[
+            Action::Place(Product::Converter, Tile(3, 6)),
+            Action::Cancel,
+            Action::Purchase(Product::Converter),
+        ])));
+        assert!(game.submit(Orders::March(&[(1, Tile(9, 11))])));
+        assert!(game.submit(Orders::Waypoint(&[(1, Tile(10, 11))])));
+        assert!(game.submit(Orders::Stop(&[1; PER_TICK - 6])));
+        if game.network.is_some() {
+            // Only one slot remains. Neither member of this group may leak through.
+            assert!(!game.submit(Orders::Stop(&[1, 2])));
+            assert_eq!(game.feedback, "Order batch full");
+        }
+        assert!(game.submit(Orders::Actions(&[Action::Assault])));
+    }
+    local.world_mut().run_schedule(FixedUpdate);
+    advance(&mut pair, 2);
+    let expected = &local.world().resource::<Match>().replay;
+    for app in &pair {
+        let actual = &app.world().resource::<Match>().replay;
+        assert_eq!(actual.recording(), expected.recording());
+        assert_eq!(actual.state_hash(), expected.state_hash());
+    }
 }

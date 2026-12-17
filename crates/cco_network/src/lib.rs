@@ -22,7 +22,8 @@ const PROTOCOL: u16 = 9;
 pub const TICK_HZ: u8 = 5;
 /// Bound total stored orders to keep a complete recording below the CLI's read limit.
 const MAX_ORDERS: usize = 120_000;
-const PER_TICK: usize = 96;
+/// Maximum orders accepted from one player in a single tick.
+pub const PER_TICK: usize = 96;
 
 /// The host owns blue. Clients cannot choose another seat inside a packet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

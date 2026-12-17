@@ -9,6 +9,7 @@ mod effects;
 mod field;
 mod models;
 mod online;
+mod orders;
 mod palette;
 mod review;
 mod smoke;

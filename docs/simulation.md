@@ -159,6 +159,20 @@ production check in `PlacementError::Unavailable`. The client translates that
 reason in `command/feedback.rs` for both the panel and the placement cursor.
 The recorded rejection event retains its original player and sequence.
 
+## Player orders
+
+M30 routes live client input through `Match::submit` in `cco_game/src/orders.rs`.
+The panel and battlefield controls pass actions, resolved formation slots or
+selected unit IDs. Setup, paused games, results and playback reject orders.
+The offline adapter uses the existing blue-seat replay methods. The network
+adapter offers the whole group to the assigned session in selection order.
+A refused boarding request still consumes its click, and a refused placement
+keeps the preview open. The core validates gameplay rules at execution time.
+
+The client test `local_and_loopback_batches_match_and_overflow_is_atomic`
+leaves one slot free, rejects a two-unit group and fills the last slot with
+an assault. Both peers must match the offline command bytes and state hash.
+
 ## Module boundaries
 
 - `world/skirmish.rs` controls the order of the tick. Its short-lived
