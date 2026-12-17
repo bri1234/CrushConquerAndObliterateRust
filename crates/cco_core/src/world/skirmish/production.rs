@@ -30,7 +30,7 @@ impl World {
                 if side.blocked(item).is_some() || (item.needs_site() && plan.is_none()) {
                     return false;
                 }
-                if let ProductionKind::Structure(kind) = item.kind() {
+                if let ProductionKind::Structure(kind) = side.faction.product(item).production {
                     let custom = plan.is_some();
                     let site = match plan {
                         Some(site) => site,
@@ -125,7 +125,7 @@ impl BattleTick<'_> {
             return;
         }
         let item = job.product;
-        let at = match item.kind() {
+        let at = match side.faction.product(item).production {
             ProductionKind::Structure(kind) => {
                 let building = side
                     .buildings
@@ -140,12 +140,12 @@ impl BattleTick<'_> {
             }
             ProductionKind::Research(tech) => {
                 side.upgrades.push(tech);
-                side.building(Product::Lab)
+                side.building(side.faction.product(item).producer().unwrap().into())
                     .expect("research requires a lab")
                     .site
                     .at
             }
-            ProductionKind::Mobile(kind) => {
+            ProductionKind::Mobile { kind, .. } => {
                 let reserved = battle.reserved();
                 let Some(at) = battle.production_exits(p, item).into_iter().find(|t| {
                     !reserved.contains(t)

@@ -8,9 +8,9 @@ mod victory;
 
 use super::{
     Event, Health, PlayerId, Unit, UnitId, UnitKind, World,
-    domain::{Building, BuildingState, Credits, ProductionKind},
+    domain::{Building, BuildingState, Credits},
 };
-use crate::{Deployment, Faction, Site, Tile};
+use crate::{Deployment, Faction, Product, ProductionKind, Site, Tile, Upgrade};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -36,94 +36,6 @@ impl Difficulty {
             Self::High => (3, 90, 95),
             Self::Extreme => (2, 75, 85),
         }
-    }
-}
-
-/// Permanent, team-local improvements. Research occupies the ordinary FIFO.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum Upgrade {
-    Refining,
-    Automation,
-    Overhaul,
-}
-
-/// Products share one FIFO per faction.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum Product {
-    Converter,
-    Factory,
-    Scout,
-    Striker,
-    Turbine,
-    Depot,
-    Reaper,
-    SysTech,
-    Glider,
-    Lab,
-    MacroFactory,
-    Seeder,
-    Bulwark,
-    Radiator,
-    Wall,
-    ArcTower,
-    SolarTower,
-    Research(Upgrade),
-}
-
-impl Product {
-    /// Every structure with a construction preview and a persistent model.
-    pub const BUILDINGS: [Self; 9] = [
-        Self::Converter,
-        Self::Factory,
-        Self::Turbine,
-        Self::Depot,
-        Self::Lab,
-        Self::MacroFactory,
-        Self::Wall,
-        Self::ArcTower,
-        Self::SolarTower,
-    ];
-
-    /// Defenses are repeatable one-cell sites, identified by position.
-    pub fn defense(self) -> bool {
-        matches!(self, Self::Wall | Self::ArcTower | Self::SolarTower)
-    }
-
-    /// Maximum cardinal distance for automatic defense fire.
-    pub fn tower_range(self) -> Option<u8> {
-        match self {
-            Self::ArcTower => Some(4),
-            Self::SolarTower => Some(6),
-            _ => None,
-        }
-    }
-
-    /// Additional sites always need an explicit location.
-    pub fn needs_site(self) -> bool {
-        self.defense()
-            || matches!(
-                self,
-                Self::Turbine | Self::Depot | Self::Lab | Self::MacroFactory
-            )
-    }
-
-    /// The advanced page is shared by Series 9 and its temporary stand-ins.
-    pub fn advanced(self) -> bool {
-        !matches!(
-            self,
-            Self::Converter | Self::Factory | Self::Scout | Self::Striker
-        )
-    }
-
-    /// Unmodified Series 9 price for legacy callers.
-    pub fn cost(self) -> u16 {
-        Faction::Series9.product(self).price
-    }
-    /// Unmodified Series 9 build time for legacy callers.
-    pub fn ticks(self) -> u16 {
-        Faction::Series9.product(self).ticks
     }
 }
 
@@ -222,7 +134,7 @@ impl Side {
     pub fn duration(&self, item: Product) -> u16 {
         let spec = self.faction.product(item);
         let ticks = (spec.ticks * self.skill.unwrap_or_default().settings().2).div_ceil(100);
-        if !matches!(item.kind(), ProductionKind::Mobile(_)) {
+        if !matches!(spec.production, ProductionKind::Mobile { .. }) {
             return ticks;
         }
         let ticks = if self.built(Product::Turbine) {
@@ -297,7 +209,7 @@ impl Side {
         if !item.defense() && self.building(item).is_some() {
             return Some("Site already ordered");
         }
-        if let Some(&needed) = spec.requires.iter().find(|&&req| !self.built(req)) {
+        if let Some(needed) = spec.prerequisites().find(|&req| !self.built(req)) {
             return Some(match needed {
                 Product::Factory => "Build site 2 first",
                 Product::Turbine => "Build a turbine first",

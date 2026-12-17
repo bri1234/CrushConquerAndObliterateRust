@@ -8,10 +8,11 @@ mod orders;
 pub(crate) mod placement;
 pub(crate) mod skirmish;
 use super::{Command, Order, Position, SIZE, Scenario, Tile};
+use crate::Product;
 use domain::{Health, PlayerId, Tick, UnitId, UnitKind};
 pub use orders::MAX_WAYPOINTS;
 use serde::{Deserialize, Serialize};
-use skirmish::{Outcome, Product, Skirmish};
+use skirmish::{Outcome, Skirmish};
 
 /// A stable unit identity with an optional movement destination.
 #[derive(Debug, Serialize, Deserialize)]

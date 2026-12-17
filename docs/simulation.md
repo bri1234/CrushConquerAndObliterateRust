@@ -102,11 +102,9 @@ visible role. Missing IDs return `None`. Internally the core distinguishes
 unit IDs, player seats, hit points, tick boundaries and spendable credits.
 Existing input, observation and event APIs keep numeric values where needed.
 
-Each side owns its structures. The current rules allow one of each kind per
-side, so the pair of seat and kind uniquely identifies a building. Both an
-automatic pad and an explicitly chosen site go from absent to under
-construction to operational. Cancellation removes a pending structure.
-Only the prepaid job stores the remaining work.
+Each side owns its structures. Both automatic pads and explicitly chosen
+sites go from absent to under construction to operational. Walls and
+towers allow repeated instances. Only the prepaid job stores remaining work.
 
 The compatibility module projects this state into the original JSON field
 order. It derives legacy role lists, flags and explicit sites when computing
@@ -118,6 +116,16 @@ Series 9 checkpoint at tick 160 is a byte-for-byte regression case.
 The local M13 comparison used commit `426a815` as a reference. All twelve
 recordings produced identical tick traces and checkpoint bytes. Every
 reference checkpoint resumed to the original final state.
+
+## Product definitions and order identity
+
+M27 keeps the stable command vocabulary and shared role properties in
+`catalog.rs`. Each faction resolves a product to a `Blueprint` in
+`faction.rs`. Its `ProductionKind` identifies the building, mobile unit or
+upgrade to create. A mobile blueprint names its factory. Research uses the
+lab. `Blueprint::prerequisites()` yields the producer first, then any additional
+requirements in declaration order. The first missing prerequisite determines
+the reported failure. The client owns models and shortcuts.
 
 ## Module boundaries
 

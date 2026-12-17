@@ -7,21 +7,6 @@ use std::collections::VecDeque;
 /// Capacity in places, matching the C# air transport contract.
 pub const GLIDER_CAPACITY: u8 = 10;
 
-impl UnitKind {
-    /// Provisional costs for the Rust roster. Aircraft cannot board aircraft.
-    pub fn places(self) -> Option<u8> {
-        match self {
-            Self::SysTech | Self::Seeder => Some(1),
-            Self::Bulwark => Some(6),
-            Self::Radiator => Some(4),
-            Self::Scout => Some(3),
-            Self::Striker => Some(4),
-            Self::Reaper => Some(5),
-            Self::Glider => None,
-        }
-    }
-}
-
 /// Passengers retain identity and hit points. Their owner is the carrier's seat.
 #[derive(Debug, Serialize, Deserialize)]
 struct Passenger {

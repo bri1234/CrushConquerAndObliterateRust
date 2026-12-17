@@ -1,6 +1,8 @@
 # CrushConquerAndObliterate Rust implementation plan
 
-**Status** — M24 through M26 are complete. See [defenses](docs/skirmish.md#base-defense). See [research](docs/skirmish.md#lab-research). See [industry](docs/skirmish.md#industry). See [replay review](docs/review.md). See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
+**Status** — M27 is complete. M28 through M31 are planned.
+
+M24 through M26 covered [industry](docs/skirmish.md#industry), [research](docs/skirmish.md#lab-research) and [defenses](docs/skirmish.md#base-defense). See [replay review](docs/review.md). See [save and resume](docs/skirmish.md#save-and-resume). See [terrain artwork](docs/terrain.md). See [subcell movement](docs/navigation.md#movement-and-sight). See [rectangular battlefields](docs/arenas.md#rectangular-battlefields) and [playing imported terrain](docs/map-import.md#play-a-skirmish). See [queued routes](docs/navigation.md) and [air transport](docs/skirmish.md#air-transport). See the [runtime model](docs/simulation.md#typed-runtime-model) and [navigation benchmarks](docs/performance.md#m15-group-navigation). See [formations](docs/navigation.md), [building placement and advanced production](docs/skirmish.md) and [verification](docs/verification.md). Survivors and Mutants use independent copies of the Series 9 roster. The [offline import](docs/map-import.md) covers terrain layouts. Independent clean Windows acceptance for M7 remains open.
 
 Previous milestones cover the [migration baseline](docs/baseline.md), [renderer](README.md), [simulation](docs/simulation.md), [navigation](docs/navigation.md) and [Basin skirmish](docs/skirmish.md).
 
@@ -487,6 +489,59 @@ target choice, simultaneous damage, cleared cells, network and playback.
 **Result** — [Defenses](docs/skirmish.md#base-defense) include repeatable
 walls and two automated tower types. The [checks](docs/verification.md#m24-through-m26)
 cover site identity, cancellation, simultaneous damage and both network seats.
+
+### M27 — Centralize product definitions and producers
+
+- Define a typed outcome for every faction blueprint. Use the same producer
+  for unlock checks, deployment and research. Keep model assets and keyboard
+  shortcuts in the client.
+- Preserve prerequisite order, prices, timings and factory exit priorities.
+
+**Exit criteria** — Check every product role across all four factions, both
+factory perimeters, the lab and the original replay traces.
+
+**Result** — [Blueprints](docs/simulation.md#product-definitions-and-order-identity)
+now supply the product role and producer. Industry and research replays
+preserve the original completion ticks and deployment positions.
+
+### M28 — Bind orders to stable building identities
+
+- Give accepted orders and buildings separate typed identities. Bind each
+  job to its reserved foundation or operational producer.
+- Use that binding for cancellation, completion and construction highlights.
+  Reconstruct identities on restore without changing the saved format.
+
+**Exit criteria** — Exercise repeated sites, cancellation, rebuilding on
+the same tile, storage reordering and both network seats. Compare checkpoint
+bytes and resumed traces with M26.
+
+### M29 — Type production availability and rejection reasons
+
+- Return a production block enum with the missing prerequisite where relevant.
+  Share it across placement, purchasing and the AI. Format messages in the client.
+- Keep the order of legality checks and the existing user feedback.
+
+**Exit criteria** — Test each reason, including competing failures, using
+typed assertions in the core. Verify the panel and placement messages.
+
+### M30 — Share local and network command submission
+
+- Route purchases, placement, movement, boarding and stop commands through
+  one client entry point. Keep network batching and local replay submission
+  in their respective adapters.
+- Preserve seat ownership, command order and atomic rejection of full batches.
+
+**Exit criteria** — Compare local and loopback orders, verify full batches,
+and keep playback read-only.
+
+### M31 — Separate replay and checkpoint responsibilities
+
+- Split input validation, ordered command insertion and checkpoint handling
+  into focused modules behind the existing Replay API.
+- Keep scenario startup, simulation ordering and historical formats stable.
+
+**Exit criteria** — Verify historical recordings and malformed inputs,
+cross-profile restore, offline AI resume, timeline seeking and network hashes.
 
 ## Engineering and documentation standards
 

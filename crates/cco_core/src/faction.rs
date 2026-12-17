@@ -1,6 +1,6 @@
 //! Faction rules. Product roles and player seats are independent of faction identity.
 //! Costs, hit points and five-Hz work durations use integers only.
-use crate::{Product, Upgrade};
+use crate::{BuildingKind, Product, ProductionKind, UnitKind, Upgrade};
 use serde::{Deserialize, Serialize};
 
 /// Stable recording names. Relay is a synthetic integration faction.
@@ -23,11 +23,38 @@ pub struct Blueprint {
     pub name: &'static str,
     pub price: u16,
     pub ticks: u16,
-    pub requires: &'static [Product],
-    /// Square foundation edge in tiles, zero for mobile products.
+    pub production: ProductionKind,
+    /// Other required structures and upgrades, after the producer.
+    additional: &'static [Product],
+    /// Square foundation edge in tiles, zero for units and research.
     pub size: u8,
     pub health: u8,
     pub damage: u16,
+}
+
+impl Blueprint {
+    /// The operational building that handles this order, if any.
+    pub fn producer(&self) -> Option<BuildingKind> {
+        match self.production {
+            ProductionKind::Structure(_) => None,
+            ProductionKind::Mobile { producer, .. } => Some(producer),
+            ProductionKind::Research(_) => Some(BuildingKind::Lab),
+        }
+    }
+
+    /// Check the producer first to preserve the order of reported failures.
+    pub fn prerequisites(&self) -> impl Iterator<Item = Product> + '_ {
+        self.producer()
+            .map(Product::from)
+            .into_iter()
+            .chain(self.additional.iter().copied())
+    }
+
+    /// Attach unlocks beyond the producer without listing the producer twice.
+    const fn requiring(mut self, additional: &'static [Product]) -> Self {
+        self.additional = additional;
+        self
+    }
 }
 
 /// The opening lists the two sites in dependency order, independent of hotkeys.
@@ -42,42 +69,59 @@ pub struct Rules {
     striker: Blueprint,
 }
 
-/// Sites have no separate combat health in the Basin rules.
+/// Buildings reserve a square foundation at purchase time.
 const fn site(
+    kind: BuildingKind,
     name: &'static str,
     price: u16,
     ticks: u16,
     size: u8,
-    requires: &'static [Product],
 ) -> Blueprint {
     Blueprint {
         name,
         price,
         ticks,
-        requires,
         size,
+        production: ProductionKind::Structure(kind),
+        additional: &[],
         health: 0,
         damage: 0,
     }
 }
 
-/// Mobile products share a factory exit and occupy one tile.
+/// The producer supplies both the unlock condition and the deployment perimeter.
 const fn mobile(
+    kind: UnitKind,
+    producer: BuildingKind,
     name: &'static str,
     price: u16,
     ticks: u16,
     health: u8,
     damage: u16,
-    requires: &'static [Product],
 ) -> Blueprint {
     Blueprint {
         name,
         price,
         ticks,
-        requires,
-        size: 0,
         health,
         damage,
+        production: ProductionKind::Mobile { kind, producer },
+        additional: &[],
+        size: 0,
+    }
+}
+
+/// Research occupies the ordinary queue and finishes at the lab.
+const fn research(tech: Upgrade, name: &'static str, price: u16, ticks: u16) -> Blueprint {
+    Blueprint {
+        name,
+        price,
+        ticks,
+        production: ProductionKind::Research(tech),
+        additional: &[],
+        size: 0,
+        health: 0,
+        damage: 0,
     }
 }
 
@@ -88,48 +132,91 @@ use Product::{
 
 /// Prices and timings for the expanded project roster. Site dependencies
 /// are evaluated at order time, including mobile production bonuses.
-const TURBINE: Blueprint = site("Turbine", 65, 15, 1, &[Converter]);
-const DEPOT: Blueprint = site("Depot", 80, 20, 2, &[Factory]);
-const REAPER: Blueprint = mobile("Reaper", 95, 22, 32, 7, &[Factory, Turbine]);
-const GLIDER: Blueprint = mobile("Glider", 100, 20, 28, 0, &[Factory]);
-const TECH: Blueprint = mobile("SysTech", 45, 13, 12, 0, &[Factory, Depot]);
-
-const LAB: Blueprint = site("Lab", 60, 16, 2, &[Converter]);
-const MACRO: Blueprint = site("Macro factory", 105, 24, 2, &[Factory]);
-const SEEDER: Blueprint = mobile("Seeder", 25, 7, 9, 2, &[Factory, Lab]);
-const BULWARK: Blueprint = mobile("Bulwark", 110, 26, 48, 8, &[MacroFactory]);
-const RADIATOR: Blueprint = mobile("Radiator", 75, 17, 18, 6, &[MacroFactory, Lab]);
-
-// Research jobs have no footprint and complete at the lab.
-const REFINING: Blueprint = site("Refining", 60, 20, 0, &[Lab, Converter]);
-const AUTOMATION: Blueprint = site(
-    "Automation",
-    85,
-    24,
+const TURBINE: Blueprint =
+    site(BuildingKind::Turbine, "Turbine", 65, 15, 1).requiring(&[Converter]);
+const DEPOT: Blueprint = site(BuildingKind::Depot, "Depot", 80, 20, 2).requiring(&[Factory]);
+const REAPER: Blueprint = mobile(
+    UnitKind::Reaper,
+    BuildingKind::Factory,
+    "Reaper",
+    95,
+    22,
+    32,
+    7,
+)
+.requiring(&[Turbine]);
+const GLIDER: Blueprint = mobile(
+    UnitKind::Glider,
+    BuildingKind::Factory,
+    "Glider",
+    100,
+    20,
+    28,
     0,
-    &[Lab, Factory, Product::Research(Upgrade::Refining)],
 );
-const OVERHAUL: Blueprint = site(
-    "Overhaul",
-    70,
+const TECH: Blueprint = mobile(
+    UnitKind::SysTech,
+    BuildingKind::Factory,
+    "SysTech",
+    45,
+    13,
+    12,
+    0,
+)
+.requiring(&[Depot]);
+
+const LAB: Blueprint = site(BuildingKind::Lab, "Lab", 60, 16, 2).requiring(&[Converter]);
+const MACRO: Blueprint =
+    site(BuildingKind::MacroFactory, "Macro factory", 105, 24, 2).requiring(&[Factory]);
+const SEEDER: Blueprint = mobile(
+    UnitKind::Seeder,
+    BuildingKind::Factory,
+    "Seeder",
+    25,
+    7,
+    9,
+    2,
+)
+.requiring(&[Lab]);
+const BULWARK: Blueprint = mobile(
+    UnitKind::Bulwark,
+    BuildingKind::MacroFactory,
+    "Bulwark",
+    110,
+    26,
+    48,
+    8,
+);
+const RADIATOR: Blueprint = mobile(
+    UnitKind::Radiator,
+    BuildingKind::MacroFactory,
+    "Radiator",
+    75,
+    17,
     18,
-    0,
-    &[Lab, Depot, Product::Research(Upgrade::Refining)],
-);
+    6,
+)
+.requiring(&[Lab]);
+
+const REFINING: Blueprint = research(Upgrade::Refining, "Refining", 60, 20).requiring(&[Converter]);
+const AUTOMATION: Blueprint = research(Upgrade::Automation, "Automation", 85, 24)
+    .requiring(&[Factory, Product::Research(Upgrade::Refining)]);
+const OVERHAUL: Blueprint = research(Upgrade::Overhaul, "Overhaul", 70, 18)
+    .requiring(&[Depot, Product::Research(Upgrade::Refining)]);
 
 const WALL: Blueprint = Blueprint {
     health: 32,
-    ..site("Wall", 15, 4, 1, &[Converter])
+    ..site(BuildingKind::Wall, "Wall", 15, 4, 1).requiring(&[Converter])
 };
 const ARC: Blueprint = Blueprint {
     health: 25,
     damage: 5,
-    ..site("Arc tower", 55, 14, 1, &[Factory])
+    ..site(BuildingKind::ArcTower, "Arc tower", 55, 14, 1).requiring(&[Factory])
 };
 const SOLAR: Blueprint = Blueprint {
     health: 18,
     damage: 3,
-    ..site("Solar tower", 75, 17, 1, &[Lab, Turbine])
+    ..site(BuildingKind::SolarTower, "Solar tower", 75, 17, 1).requiring(&[Lab, Turbine])
 };
 
 /// Original M4 values, including the production sequence used by the script.
@@ -138,10 +225,26 @@ const SERIES9: Rules = Rules {
     opening: [Converter, Factory],
     credits: 240,
     shipment: 40,
-    converter: site("Converter", 80, 15, 2, &[]),
-    factory: site("Factory", 100, 20, 2, &[Converter]),
-    scout: mobile("Scout", 30, 8, 10, 2, &[Factory]),
-    striker: mobile("Striker", 60, 15, 24, 5, &[Factory]),
+    converter: site(BuildingKind::Converter, "Converter", 80, 15, 2),
+    factory: site(BuildingKind::Factory, "Factory", 100, 20, 2).requiring(&[Converter]),
+    scout: mobile(
+        UnitKind::Scout,
+        BuildingKind::Factory,
+        "Scout",
+        30,
+        8,
+        10,
+        2,
+    ),
+    striker: mobile(
+        UnitKind::Striker,
+        BuildingKind::Factory,
+        "Striker",
+        60,
+        15,
+        24,
+        5,
+    ),
 };
 
 /// Temporary gameplay defaults while the two original rosters are being authored.
@@ -160,10 +263,27 @@ static RELAY: Rules = Rules {
     opening: [Factory, Converter],
     credits: 220,
     shipment: 32,
-    converter: site("Pump", 65, 12, 1, &[Factory]),
-    factory: site("Works", 80, 18, 2, &[]),
-    scout: mobile("Skimmer", 28, 7, 12, 2, &[Factory]),
-    striker: mobile("Crawler", 54, 13, 22, 5, &[Factory, Converter]),
+    converter: site(BuildingKind::Converter, "Pump", 65, 12, 1).requiring(&[Factory]),
+    factory: site(BuildingKind::Factory, "Works", 80, 18, 2),
+    scout: mobile(
+        UnitKind::Scout,
+        BuildingKind::Factory,
+        "Skimmer",
+        28,
+        7,
+        12,
+        2,
+    ),
+    striker: mobile(
+        UnitKind::Striker,
+        BuildingKind::Factory,
+        "Crawler",
+        54,
+        13,
+        22,
+        5,
+    )
+    .requiring(&[Converter]),
 };
 
 impl Faction {

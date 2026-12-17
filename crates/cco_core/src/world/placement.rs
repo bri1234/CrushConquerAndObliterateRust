@@ -1,12 +1,7 @@
 //! Construction plans shared by the cursor preview and the authoritative tick.
-use super::{
-    World,
-    domain::{BuildingKind, ProductionKind},
-    navigation::Fog,
-    skirmish::Skirmish,
-};
+use super::{World, domain::BuildingKind, navigation::Fog, skirmish::Skirmish};
 use crate::{
-    Product, Tile,
+    Product, ProductionKind, Tile,
     map::{Grid, distances},
 };
 use serde::Serialize;
@@ -83,18 +78,24 @@ impl Skirmish {
     /// The available factory perimeter follows the chosen site.
     pub fn exits(&self, p: u8) -> Vec<Tile> {
         self.foundation(p, Product::Factory)
-            .map_or_else(Vec::new, |(at, _)| exits(self.layout.grid(), at, p))
+            .map_or_else(Vec::new, |(at, _)| self.producer_exits(p, at))
     }
 
-    /// Heavy units deploy at the macro factory and use the same exit order
-    /// as the starter factory, including rotation for the red seat.
+    /// Enumerate the exits of the specific producer bound to a prepaid job.
+    pub(super) fn producer_exits(&self, p: u8, at: Tile) -> Vec<Tile> {
+        exits(self.layout.grid(), at, p)
+    }
+
+    /// Preview the perimeter of the producer specified by the faction catalog.
     pub fn production_exits(&self, p: u8, item: Product) -> Vec<Tile> {
-        if matches!(item, Product::Bulwark | Product::Radiator) {
-            self.foundation(p, Product::MacroFactory)
-                .map_or_else(Vec::new, |(at, _)| exits(self.layout.grid(), at, p))
-        } else {
-            self.exits(p)
-        }
+        let Some(side) = self.sides.get(p as usize) else {
+            return vec![];
+        };
+        let ProductionKind::Mobile { producer, .. } = side.faction.product(item).production else {
+            return vec![];
+        };
+        self.foundation(p, producer.into())
+            .map_or_else(Vec::new, |(at, _)| self.producer_exits(p, at))
     }
 
     /// Keep a default pad clear until its replacement finishes, so cancellation
@@ -182,10 +183,11 @@ impl World {
             .sides
             .get(p as usize)
             .ok_or(PlacementError::UnknownSeat)?;
-        let ProductionKind::Structure(kind) = item.kind() else {
+        let spec = side.faction.product(item);
+        let ProductionKind::Structure(kind) = spec.production else {
             return Err(PlacementError::InvalidFootprint);
         };
-        let size = side.faction.product(item).size;
+        let size = spec.size;
         let map = self.map().ok_or(PlacementError::NoMatch)?;
         let grid = map.grid();
         if !grid.fits(at, size) {
